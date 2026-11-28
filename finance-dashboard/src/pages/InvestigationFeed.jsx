@@ -1,67 +1,180 @@
-
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 
 import {
   AlertCircleIcon,
   CheckCircleIcon,
   InvestigationIcon,
 } from "../components/Icons.jsx";
+import {
+  buildAgentPayloadFromTransactions,
+  categorizeText,
+  fetchAgentDemo,
+  fetchTransactionSummary,
+  fetchTransactions,
+  runAgentInvestigation,
+} from "../services/api.js";
 
-const initialInvestigations = [
+const STATUS_STORAGE_KEY = "orgin_investigation_statuses";
+
+const fallbackInvestigations = [
   {
-    id: 1,
+    id: "sample-1",
     merchant: "Amazon",
     category: "Shopping",
     amount: 12999,
     date: "2026-11-10",
     risk: "High",
     reason: "Unusually high spending compared to your previous purchases.",
-    evidence:
+    evidence: [
       "Your average Amazon transaction is ₹2,500. This transaction is approximately 5 times higher.",
+    ],
+    action: "Verify the order and review shopping budget.",
     status: "Pending",
   },
   {
-    id: 2,
+    id: "sample-2",
     merchant: "Netflix",
-    category: "Entertainment",
+    category: "Subscriptions",
     amount: 649,
     date: "2026-11-09",
     risk: "Medium",
     reason: "Recurring subscription price has increased.",
-    evidence:
+    evidence: [
       "Your previous subscription payment was ₹499. The latest payment is ₹649.",
+    ],
+    action: "Check subscription tier and downgrade if needed.",
     status: "Pending",
   },
   {
-    id: 3,
+    id: "sample-3",
     merchant: "Swiggy",
     category: "Food",
     amount: 1850,
     date: "2026-11-08",
     risk: "Low",
     reason: "Food delivery spending is higher than your usual pattern.",
-    evidence:
-      "Your average food delivery transaction is ₹450.",
+    evidence: ["Your average food delivery transaction is ₹450."],
+    action: "Set a per-order food delivery limit.",
     status: "Pending",
   },
 ];
 
-function InvestigationFeed() {
-  const [investigations, setInvestigations] = useState(
-    initialInvestigations
-  );
+function loadSavedStatuses() {
+  try {
+    const raw = localStorage.getItem(STATUS_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function mapFindingsToFeed(findings = [], savedStatuses = {}) {
+  return findings.map((f) => ({
+    id: f.transaction_id,
+    merchant: f.merchant,
+    category: categorizeText(f.merchant),
+    amount: Number(f.amount || 0),
+    date: f.is_recurring ? "Recurring" : "Flagged",
+    risk: f.confidence_level || "Medium",
+    reason: f.possible_explanation,
+    evidence: Array.isArray(f.supporting_evidence)
+      ? f.supporting_evidence
+      : [String(f.supporting_evidence || "")],
+    action: f.suggested_corrective_action,
+    clarificationNeeded: Boolean(f.clarification_needed),
+    clarificationQuestion: f.clarification_question || "",
+    status: savedStatuses[f.transaction_id] || "Pending",
+  }));
+}
+
+function InvestigationFeed({ accountId }) {
+  const [investigations, setInvestigations] = useState(fallbackInvestigations);
+  const [agentMeta, setAgentMeta] = useState(null);
+  const [sourceMode, setSourceMode] = useState("loading");
+  const [error, setError] = useState("");
+  const [isRunningLive, setIsRunningLive] = useState(false);
 
   const [filter, setFilter] = useState("All");
   const [expandedId, setExpandedId] = useState(null);
 
+  const loadFromAgentDemo = useCallback(async () => {
+    setSourceMode("loading");
+    setError("");
+    try {
+      const data = await fetchAgentDemo();
+      const savedStatuses = loadSavedStatuses();
+      const findings = data?.investigation_report?.findings || [];
+      if (findings.length > 0) {
+        setInvestigations(mapFindingsToFeed(findings, savedStatuses));
+      }
+      setAgentMeta({
+        financialPlan: data?.financial_plan || null,
+        monitoringReport: data?.monitoring_report || null,
+      });
+      setSourceMode("agent-demo");
+    } catch (err) {
+      setSourceMode("fallback");
+      setError(
+        err?.message ||
+          "Agent engine is offline; showing sample investigations."
+      );
+    }
+  }, []);
+
+  useEffect(() => {
+    loadFromAgentDemo();
+  }, [loadFromAgentDemo]);
+
+  const handleRunLiveInvestigation = async () => {
+    if (!accountId || isRunningLive) return;
+    setIsRunningLive(true);
+    setError("");
+    try {
+      const [summaryRes, txRes] = await Promise.all([
+        fetchTransactionSummary(accountId),
+        fetchTransactions(accountId),
+      ]);
+      const transactions = txRes?.transactions || [];
+      if (transactions.length === 0) {
+        setError("No transactions found for this Account ID yet.");
+        return;
+      }
+      const payload = buildAgentPayloadFromTransactions(
+        accountId,
+        transactions,
+        summaryRes?.summary
+      );
+      const liveData = await runAgentInvestigation(payload);
+      const savedStatuses = loadSavedStatuses();
+      const findings = liveData?.investigation_report?.findings || [];
+      if (findings.length > 0) {
+        setInvestigations(mapFindingsToFeed(findings, savedStatuses));
+      }
+      setAgentMeta({
+        financialPlan: liveData?.financial_plan || null,
+        monitoringReport: liveData?.monitoring_report || null,
+      });
+      setSourceMode("agent-live");
+    } catch (err) {
+      setError(err?.message || "Failed to run live investigation.");
+    } finally {
+      setIsRunningLive(false);
+    }
+  };
+
   const updateStatus = (id, newStatus) => {
     setInvestigations((previous) =>
       previous.map((item) =>
-        item.id === id
-          ? { ...item, status: newStatus }
-          : item
+        item.id === id ? { ...item, status: newStatus } : item
       )
     );
+    try {
+      const saved = loadSavedStatuses();
+      saved[id] = newStatus;
+      localStorage.setItem(STATUS_STORAGE_KEY, JSON.stringify(saved));
+    } catch {
+      // Ignore storage errors
+    }
   };
 
   const getRiskColor = (risk) => {
@@ -106,20 +219,51 @@ function InvestigationFeed() {
       <div className="mx-auto max-w-6xl">
 
         {/* Heading */}
-        <div className="mb-9">
-          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-sky-400">
-            FINANCIAL INVESTIGATION CENTER
-          </p>
+        <div className="mb-9 flex flex-wrap items-end justify-between gap-4">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.25em] text-sky-400">
+              FINANCIAL INVESTIGATION CENTER
+            </p>
 
-          <h1 className="mt-3 text-3xl font-bold">
-            Investigation Feed
-          </h1>
+            <h1 className="mt-3 text-3xl font-bold">
+              Investigation Feed
+            </h1>
 
-          <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-400">
-            Review unusual transaction patterns, understand the
-            supporting evidence and manage investigation statuses.
-          </p>
+            <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-400">
+              Review unusual transaction patterns, inspect supporting
+              evidence from the LangGraph Investigation Agent, and manage
+              review statuses.
+            </p>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-3">
+            {accountId && (
+              <button
+                type="button"
+                onClick={handleRunLiveInvestigation}
+                disabled={isRunningLive}
+                className="rounded-xl bg-blue-600 px-4 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-500 disabled:opacity-50"
+              >
+                {isRunningLive
+                  ? "Running Live Investigation..."
+                  : "Run Live Investigation on Account ✦"}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={loadFromAgentDemo}
+              className="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-semibold text-slate-300 transition hover:bg-white/10"
+            >
+              Refresh Agent Feed
+            </button>
+          </div>
         </div>
+
+        {error && (
+          <div className="mb-6 rounded-xl border border-amber-400/20 bg-amber-500/10 p-4 text-xs text-amber-200">
+            {error}
+          </div>
+        )}
 
         {/* Summary cards */}
         <div className="mb-9 grid gap-4 sm:grid-cols-3">
@@ -134,12 +278,16 @@ function InvestigationFeed() {
           </div>
 
           <div className="rounded-2xl border border-white/10 bg-[#142B4D]/50 p-5">
-            <p className="text-sm text-slate-400">High-risk records</p>
+            <p className="text-sm text-slate-400">High-confidence findings</p>
             <h2 className="mt-3 text-3xl font-bold text-rose-300">
               {highRiskCount}
             </h2>
             <p className="mt-2 text-xs text-slate-500">
-              Example high-priority records
+              {sourceMode === "agent-live"
+                ? "Live account investigation"
+                : sourceMode === "agent-demo"
+                  ? "From Agent Engine"
+                  : "Sample fallback"}
             </p>
           </div>
 
@@ -153,6 +301,30 @@ function InvestigationFeed() {
             </p>
           </div>
         </div>
+
+        {/* Selected strategy & monitoring summary from agent */}
+        {agentMeta?.financialPlan?.selected_strategy && (
+          <div className="mb-8 rounded-2xl border border-sky-400/20 bg-[#142B4D]/45 p-5">
+            <p className="text-xs font-semibold uppercase tracking-wider text-sky-400">
+              Active Planning Strategy
+            </p>
+            <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-lg font-semibold text-white">
+                {agentMeta.financialPlan.selected_strategy.strategy_name}
+              </h2>
+              <span className="text-sm font-semibold text-emerald-300">
+                Projected monthly savings: ₹
+                {Number(
+                  agentMeta.financialPlan.selected_strategy
+                    .projected_monthly_savings || 0
+                ).toLocaleString("en-IN")}
+              </span>
+            </div>
+            <p className="mt-2 text-sm text-slate-300">
+              {agentMeta.financialPlan.selection_reasoning}
+            </p>
+          </div>
+        )}
 
         {/* Filter */}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
@@ -208,7 +380,7 @@ function InvestigationFeed() {
                   <span
                     className={`rounded-full border px-3 py-1.5 text-xs font-semibold ${getRiskColor(item.risk)}`}
                   >
-                    {item.risk} Risk
+                    {item.risk} Confidence
                   </span>
                 </div>
 
@@ -226,7 +398,7 @@ function InvestigationFeed() {
                 {/* Reason */}
                 <div className="mt-6">
                   <p className="text-sm font-semibold text-slate-200">
-                    Reason for investigation
+                    Root-cause explanation
                   </p>
 
                   <p className="mt-2 text-sm leading-6 text-slate-400">
@@ -256,9 +428,25 @@ function InvestigationFeed() {
                       </h4>
                     </div>
 
-                    <p className="mt-3 text-sm leading-7 text-slate-300">
-                      {item.evidence}
-                    </p>
+                    <ul className="mt-3 list-disc space-y-1.5 pl-5 text-sm leading-6 text-slate-300">
+                      {item.evidence.map((ev, idx) => (
+                        <li key={idx}>{ev}</li>
+                      ))}
+                    </ul>
+
+                    {item.action && (
+                      <div className="mt-4 rounded-lg border border-emerald-400/20 bg-emerald-500/10 p-3 text-xs leading-5 text-emerald-200">
+                        <span className="font-semibold">Suggested action: </span>
+                        {item.action}
+                      </div>
+                    )}
+
+                    {item.clarificationNeeded && item.clarificationQuestion && (
+                      <div className="mt-3 rounded-lg border border-amber-400/20 bg-amber-500/10 p-3 text-xs leading-5 text-amber-200">
+                        <span className="font-semibold">Clarification needed: </span>
+                        {item.clarificationQuestion}
+                      </div>
+                    )}
 
                     <div className="mt-4 border-t border-white/10 pt-4">
                       <p className="text-xs text-slate-500">
@@ -334,15 +522,6 @@ function InvestigationFeed() {
               </p>
             </div>
           )}
-        </div>
-
-        {/* Demo notice */}
-        <div className="mt-8 rounded-xl border border-amber-400/10 bg-amber-400/5 p-4">
-          <p className="text-xs leading-6 text-slate-400">
-            Demo notice: These are predefined sample investigation
-            records. Actual transaction findings and evidence will
-            come from the connected analysis backend.
-          </p>
         </div>
 
       </div>

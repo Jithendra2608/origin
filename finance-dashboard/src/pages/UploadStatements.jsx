@@ -8,11 +8,20 @@ import {
   AlertCircleIcon,
   CloseIcon,
 } from "../components/Icons.jsx";
+import { uploadStatement } from "../services/api.js";
 
-function UploadStatements() {
+function UploadStatements({
+  accountId,
+  onAccountIdChange,
+  onUploadSuccess,
+  onNavigate,
+}) {
   const [selectedFile, setSelectedFile] = useState(null);
+  const [localAccountId, setLocalAccountId] = useState(accountId || "");
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
+  const [uploadResult, setUploadResult] = useState(null);
+  const [isUploading, setIsUploading] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
 
   const fileInputRef = useRef(null);
@@ -32,11 +41,13 @@ function UploadStatements() {
       );
       setSelectedFile(null);
       setMessage("");
+      setUploadResult(null);
       return;
     }
 
     setError("");
     setMessage("");
+    setUploadResult(null);
     setSelectedFile(file);
   };
 
@@ -57,15 +68,46 @@ function UploadStatements() {
     setSelectedFile(null);
     setError("");
     setMessage("");
+    setUploadResult(null);
   };
 
-  const handleUpload = () => {
-    if (!selectedFile) return;
+  const handleUpload = async () => {
+    if (!selectedFile || isUploading) return;
 
-    setMessage(
-      "Your file is selected and ready. Backend upload and transaction analysis will be connected during system integration."
-    );
+    const targetAccountId = (localAccountId || accountId || "").trim();
+    if (!targetAccountId) {
+      setError("Please enter your Account ID (UUID) before uploading.");
+      return;
+    }
+
+    if (targetAccountId !== accountId) {
+      onAccountIdChange?.(targetAccountId);
+    }
+
+    setIsUploading(true);
+    setError("");
+    setMessage("");
+    setUploadResult(null);
+
+    try {
+      const response = await uploadStatement(targetAccountId, selectedFile);
+      setUploadResult(response);
+      setMessage(response.message || "Statement processed successfully.");
+      onUploadSuccess?.();
+    } catch (err) {
+      setError(
+        err?.message ||
+          "Failed to upload statement. Make sure the backend server is running on port 3000."
+      );
+    } finally {
+      setIsUploading(false);
+    }
   };
+
+  const newlySavedCount =
+    typeof uploadResult?.summary?.newlySaved === "object"
+      ? uploadResult.summary.newlySaved?.inserted ?? 0
+      : uploadResult?.summary?.newlySaved ?? 0;
 
   return (
     <main className="min-h-screen bg-[#080F20] px-5 py-10 text-white sm:px-8 lg:px-10">
@@ -82,14 +124,31 @@ function UploadStatements() {
           </h1>
 
           <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-400">
-            Upload your bank statements to prepare transaction data
-            for categorization, spending analysis and financial
-            investigations.
+            Upload your bank statements to parse, normalize, deduplicate,
+            and store transactions in PostgreSQL for AI investigation.
           </p>
         </div>
 
         {/* Upload area */}
         <div className="rounded-3xl border border-white/10 bg-[#142B4D]/40 p-5 shadow-xl shadow-black/10 sm:p-8">
+
+          {/* Account ID input */}
+          <div className="mb-6">
+            <label
+              htmlFor="account-id-input"
+              className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
+            >
+              Target Account ID (UUID)
+            </label>
+            <input
+              id="account-id-input"
+              type="text"
+              value={localAccountId}
+              onChange={(event) => setLocalAccountId(event.target.value)}
+              placeholder="e.g. 71a59444-5611-422a-9957-204b00a4ae3d"
+              className="mt-2 w-full rounded-xl border border-white/10 bg-[#080F20]/80 px-4 py-3 text-sm text-white placeholder-slate-500 outline-none transition focus:border-sky-400"
+            />
+          </div>
 
           <div
             onDragOver={(event) => {
@@ -130,7 +189,7 @@ function UploadStatements() {
             </label>
 
             <p className="mt-5 text-xs text-slate-500">
-              Supported formats: CSV, XLS, XLSX, PDF
+              Supported formats: CSV, XLS, XLSX, PDF (max 5 MB)
             </p>
           </div>
 
@@ -174,10 +233,64 @@ function UploadStatements() {
             </div>
           )}
 
-          {/* Status message */}
+          {/* Status message & summary */}
           {message && (
-            <div className="mt-5 rounded-xl border border-sky-400/20 bg-sky-400/10 p-4 text-sm leading-6 text-sky-200">
-              {message}
+            <div className="mt-5 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-5 text-sm leading-6 text-emerald-200">
+              <p className="font-semibold">{message}</p>
+
+              {uploadResult?.summary && (
+                <div className="mt-4 grid gap-3 sm:grid-cols-5">
+                  <div className="rounded-lg bg-[#080F20]/60 p-3">
+                    <p className="text-xs text-slate-400">Total rows</p>
+                    <p className="mt-1 text-lg font-bold text-white">
+                      {uploadResult.summary.totalRows}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-[#080F20]/60 p-3">
+                    <p className="text-xs text-slate-400">Valid rows</p>
+                    <p className="mt-1 text-lg font-bold text-sky-300">
+                      {uploadResult.summary.validRows}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-[#080F20]/60 p-3">
+                    <p className="text-xs text-slate-400">Invalid rows</p>
+                    <p className="mt-1 text-lg font-bold text-rose-300">
+                      {uploadResult.summary.invalidRows}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-[#080F20]/60 p-3">
+                    <p className="text-xs text-slate-400">Duplicates</p>
+                    <p className="mt-1 text-lg font-bold text-amber-300">
+                      {uploadResult.summary.duplicatesInFile}
+                    </p>
+                  </div>
+                  <div className="rounded-lg bg-[#080F20]/60 p-3">
+                    <p className="text-xs text-slate-400">Newly saved</p>
+                    <p className="mt-1 text-lg font-bold text-emerald-300">
+                      {newlySavedCount}
+                    </p>
+                  </div>
+                </div>
+              )}
+
+              {onNavigate && (
+                <div className="mt-4 flex flex-wrap gap-3">
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("Dashboard")}
+                    className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
+                  >
+                    View Dashboard →
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onNavigate("Investigation Feed")}
+                    className="rounded-lg border border-white/10 bg-white/5 px-4 py-2 text-xs font-semibold text-slate-200 transition hover:bg-white/10"
+                  >
+                    Open Investigation Feed →
+                  </button>
+                </div>
+              )}
             </div>
           )}
 
@@ -185,15 +298,17 @@ function UploadStatements() {
           <button
             type="button"
             onClick={handleUpload}
-            disabled={!selectedFile}
+            disabled={!selectedFile || isUploading}
             className="mt-6 w-full rounded-xl bg-blue-600 py-4 text-sm font-semibold text-white transition hover:bg-blue-500 disabled:cursor-not-allowed disabled:bg-slate-700 disabled:text-slate-400"
           >
-            Prepare Statement for Analysis →
+            {isUploading
+              ? "Uploading and Processing Statement..."
+              : "Upload & Process Statement →"}
           </button>
 
           <p className="mt-3 text-center text-xs text-slate-500">
-            Selecting a file does not send it to a server. Backend
-            upload integration is not connected yet.
+            Connected to{" "}
+            <code className="text-slate-400">POST /api/transactions/upload</code>
           </p>
         </div>
 
@@ -208,12 +323,12 @@ function UploadStatements() {
             {
               number: "02",
               title: "Analyze",
-              description: "Prepare transaction data for processing.",
+              description: "Parse, validate, and deduplicate transactions.",
             },
             {
               number: "03",
               title: "Investigate",
-              description: "Explore spending patterns and unusual activity.",
+              description: "Explore spending patterns and AI investigations.",
             },
           ].map((step) => (
             <div
@@ -233,21 +348,6 @@ function UploadStatements() {
               </p>
             </div>
           ))}
-        </div>
-
-        {/* Privacy note */}
-        <div className="mt-8 flex gap-3 rounded-2xl border border-amber-400/10 bg-amber-400/5 p-5">
-          <span className="text-xl text-amber-300">ⓘ</span>
-          <div>
-            <h3 className="text-sm font-semibold text-amber-200">
-              Demo environment
-            </h3>
-            <p className="mt-1 text-xs leading-6 text-slate-400">
-              This prototype currently validates file selection in
-              the browser. Actual secure file transfer, parsing and
-              analysis require backend integration.
-            </p>
-          </div>
         </div>
 
       </div>
