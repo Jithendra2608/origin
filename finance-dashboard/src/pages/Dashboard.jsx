@@ -1,5 +1,4 @@
-
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { motion } from "motion/react";
 import {
   ResponsiveContainer,
@@ -15,7 +14,19 @@ import {
   Legend,
 } from "recharts";
 
-const monthlyData = [
+import {
+  DEFAULT_CATEGORY_LIMITS,
+  buildAgentPayloadFromTransactions,
+  buildCategoryDistribution,
+  buildMonthlyChartData,
+  categorizeText,
+  fetchAgentDemo,
+  fetchTransactionSummary,
+  fetchTransactions,
+  runAgentInvestigation,
+} from "../services/api.js";
+
+const fallbackMonthlyData = [
   { month: "Jan", income: 70000, expenses: 45000 },
   { month: "Feb", income: 75000, expenses: 50000 },
   { month: "Mar", income: 80000, expenses: 42000 },
@@ -24,7 +35,7 @@ const monthlyData = [
   { month: "Jun", income: 85000, expenses: 42500 },
 ];
 
-const categoryData = [
+const fallbackCategoryData = [
   { name: "Food", value: 12000 },
   { name: "Shopping", value: 10000 },
   { name: "Transport", value: 6500 },
@@ -32,43 +43,63 @@ const categoryData = [
   { name: "Entertainment", value: 6000 },
 ];
 
-const chartColors = ["#38BDF8", "#2563EB", "#14B8A6", "#F59E0B", "#F472B6"];
+const chartColors = [
+  "#38BDF8",
+  "#2563EB",
+  "#14B8A6",
+  "#F59E0B",
+  "#F472B6",
+  "#A78BFA",
+  "#34D399",
+];
 
-const investigations = [
+const fallbackInvestigations = [
   {
+    id: "sample-1",
     title: "Unusual shopping expense",
     description: "A shopping transaction is higher than your usual spending.",
-    amount: "₹8,500",
+    amount: 8500,
     category: "Shopping",
-    confidence: "92%",
+    confidence: "High",
     severity: "High",
+    evidence: ["Sample shopping spike above baseline."],
+    action: "Review recent purchases and consider adjusting the category limit.",
+    isRecurring: false,
   },
   {
+    id: "sample-2",
     title: "Repeated food transactions",
     description: "Several food transactions occurred within a short period.",
-    amount: "₹2,400",
+    amount: 2400,
     category: "Food",
-    confidence: "86%",
+    confidence: "Medium",
     severity: "Medium",
+    evidence: ["Sample repeated food delivery orders."],
+    action: "Set a per-order food delivery cap.",
+    isRecurring: false,
   },
   {
+    id: "sample-3",
     title: "Unexpected subscription",
     description: "A recurring payment pattern was detected.",
-    amount: "₹999",
-    category: "Subscription",
-    confidence: "89%",
+    amount: 999,
+    category: "Subscriptions",
+    confidence: "High",
     severity: "Low",
+    evidence: ["Sample recurring monthly subscription."],
+    action: "Confirm that each recurring service is still useful.",
+    isRecurring: true,
   },
 ];
 
-const budgets = [
+const fallbackBudgets = [
   { name: "Food", spent: 12000, limit: 15000 },
   { name: "Shopping", spent: 10000, limit: 8000 },
-  { name: "Transport", spent: 6500, limit: 9000 },
+  { name: "Transportation", spent: 6500, limit: 9000 },
   { name: "Entertainment", spent: 6000, limit: 7000 },
 ];
 
-const recommendations = [
+const fallbackRecommendations = [
   {
     number: "01",
     title: "Review shopping expenses",
@@ -100,7 +131,7 @@ const sections = [
   { id: "recommendations", label: "Recommendations" },
 ];
 
-const money = (value) => `₹${value.toLocaleString("en-IN")}`;
+const money = (value) => `₹${Number(value || 0).toLocaleString("en-IN")}`;
 
 function SectionHeading({ eyebrow, title, description }) {
   return (
@@ -135,15 +166,88 @@ function StatCard({ label, value, change, icon, accent }) {
   );
 }
 
-function Dashboard() {
+function Dashboard({ accountId, onNavigate }) {
   const [selectedPeriod, setSelectedPeriod] = useState("6 months");
   const [selectedInvestigation, setSelectedInvestigation] = useState(null);
   const [showAllRecommendations, setShowAllRecommendations] = useState(false);
 
-  // Tracks the section currently visible on the screen.
+  const [summaryData, setSummaryData] = useState(null);
+  const [transactions, setTransactions] = useState([]);
+  const [agentData, setAgentData] = useState(null);
+
+  const [backendStatus, setBackendStatus] = useState("idle");
+  const [backendError, setBackendError] = useState("");
+  const [agentStatus, setAgentStatus] = useState("loading");
+  const [agentError, setAgentError] = useState("");
+  const [isRunningLiveAgent, setIsRunningLiveAgent] = useState(false);
+
   const [activeSection, setActiveSection] = useState("overview");
 
-  // Detects which dashboard section is currently visible.
+  const loadDashboardData = useCallback(async () => {
+    // 1. Load Agent output (demo endpoint on mount)
+    setAgentStatus("loading");
+    setAgentError("");
+    try {
+      const demo = await fetchAgentDemo();
+      setAgentData(demo);
+      setAgentStatus("connected");
+    } catch (err) {
+      setAgentStatus("offline");
+      setAgentError(err?.message || "Agent engine unavailable");
+    }
+
+    // 2. Load Backend transactions & summary if accountId is configured
+    if (!accountId) {
+      setSummaryData(null);
+      setTransactions([]);
+      setBackendStatus("no-account");
+      setBackendError("");
+      return;
+    }
+
+    setBackendStatus("loading");
+    setBackendError("");
+    try {
+      const [summaryRes, txRes] = await Promise.all([
+        fetchTransactionSummary(accountId),
+        fetchTransactions(accountId),
+      ]);
+      setSummaryData(summaryRes);
+      setTransactions(txRes?.transactions || []);
+      setBackendStatus("connected");
+    } catch (err) {
+      setSummaryData(null);
+      setTransactions([]);
+      setBackendStatus("error");
+      setBackendError(err?.message || "Could not connect to backend");
+    }
+  }, [accountId]);
+
+  useEffect(() => {
+    loadDashboardData();
+  }, [loadDashboardData]);
+
+  const handleRunLiveAgent = async () => {
+    if (!transactions.length || isRunningLiveAgent) return;
+
+    setIsRunningLiveAgent(true);
+    setAgentError("");
+    try {
+      const payload = buildAgentPayloadFromTransactions(
+        accountId,
+        transactions,
+        summaryData?.summary
+      );
+      const liveResult = await runAgentInvestigation(payload);
+      setAgentData(liveResult);
+      setAgentStatus("live");
+    } catch (err) {
+      setAgentError(err?.message || "Live agent investigation failed");
+    } finally {
+      setIsRunningLiveAgent(false);
+    }
+  };
+
   useEffect(() => {
     const sectionElements = sections
       .map((section) => document.getElementById(section.id))
@@ -180,9 +284,125 @@ function Dashboard() {
     });
   };
 
+  // Derived metrics & charts
+  const hasBackendData = backendStatus === "connected" && summaryData?.summary;
+  const totalIncome = hasBackendData
+    ? Number(summaryData.summary.totalReceived || 0)
+    : 85000;
+  const totalExpenses = hasBackendData
+    ? Number(summaryData.summary.totalSpent || 0)
+    : 42500;
+  const remainingBalance = hasBackendData
+    ? Number(summaryData.summary.netCashFlow || 0)
+    : 42500;
+  const projectedSavings =
+    agentData?.financial_plan?.selected_strategy?.projected_monthly_savings ??
+    (hasBackendData ? Math.max(0, remainingBalance) : 20000);
+
+  const monthlyData = useMemo(() => {
+    if (transactions.length > 0) {
+      const computed = buildMonthlyChartData(transactions, selectedPeriod);
+      if (computed.length > 0) return computed;
+    }
+    return fallbackMonthlyData;
+  }, [transactions, selectedPeriod]);
+
+  const categoryData = useMemo(() => {
+    if (transactions.length > 0) {
+      const computed = buildCategoryDistribution(transactions);
+      if (computed.length > 0) return computed;
+    }
+    return fallbackCategoryData;
+  }, [transactions]);
+
+  const investigations = useMemo(() => {
+    const findings = agentData?.investigation_report?.findings;
+    if (Array.isArray(findings) && findings.length > 0) {
+      return findings.map((f) => ({
+        id: f.transaction_id,
+        title: `${f.merchant} — ${f.is_recurring ? "Recurring" : "Spike"}`,
+        description: f.possible_explanation,
+        amount: f.amount,
+        category: categorizeText(f.merchant),
+        confidence: f.confidence_level,
+        severity: f.confidence_level,
+        evidence: f.supporting_evidence || [],
+        action: f.suggested_corrective_action,
+        isRecurring: f.is_recurring,
+      }));
+    }
+    return fallbackInvestigations;
+  }, [agentData]);
+
+  const budgets = useMemo(() => {
+    if (transactions.length > 0) {
+      const dist = buildCategoryDistribution(transactions);
+      const distMap = new Map(dist.map((item) => [item.name, item.value]));
+      return Object.entries(DEFAULT_CATEGORY_LIMITS).map(([name, limit]) => ({
+        name,
+        spent: distMap.get(name) || 0,
+        limit,
+      }));
+    }
+    return fallbackBudgets;
+  }, [transactions]);
+
+  const recommendations = useMemo(() => {
+    const plan = agentData?.financial_plan;
+    const monitoring = agentData?.monitoring_report;
+    const items = [];
+
+    if (plan?.selected_strategy) {
+      items.push({
+        number: "01",
+        title: `Selected Strategy: ${plan.selected_strategy.strategy_name}`,
+        description:
+          plan.selection_reasoning ||
+          plan.selected_strategy.specific_actions?.join(" • "),
+        impact: `Projected saving: ${money(
+          plan.selected_strategy.projected_monthly_savings
+        )}`,
+      });
+    }
+
+    if (Array.isArray(plan?.simulated_scenarios)) {
+      plan.simulated_scenarios.forEach((scenario) => {
+        if (scenario.strategy_name === plan?.selected_strategy?.strategy_name) {
+          return;
+        }
+        items.push({
+          number: String(items.length + 1).padStart(2, "0"),
+          title: `${scenario.strategy_name} (Practicality ${scenario.practicality_score}/10)`,
+          description: scenario.specific_actions?.join(" • ") || "",
+          impact: `Projected saving: ${money(
+            scenario.projected_monthly_savings
+          )}`,
+        });
+      });
+    }
+
+    if (Array.isArray(monitoring?.adapted_recommendations)) {
+      monitoring.adapted_recommendations.forEach((rec) => {
+        items.push({
+          number: String(items.length + 1).padStart(2, "0"),
+          title: `Monitoring (${monitoring.compliance_status})`,
+          description: rec,
+          impact: `Actual saving: ${money(monitoring.estimated_actual_savings)}`,
+        });
+      });
+    }
+
+    return items.length > 0 ? items : fallbackRecommendations;
+  }, [agentData]);
+
   const displayedRecommendations = showAllRecommendations
     ? recommendations
     : recommendations.slice(0, 2);
+
+  const incomeRatio =
+    totalIncome > 0
+      ? Math.min(100, Math.max(0, Math.round((remainingBalance / totalIncome) * 100)))
+      : 0;
 
   return (
     <main className="min-h-screen bg-[#080F20] text-white">
@@ -193,10 +413,42 @@ function Dashboard() {
             <p className="text-xs font-semibold uppercase tracking-[0.2em] text-sky-400">
               ORGIN / FINANCIAL INTELLIGENCE
             </p>
-            <h1 className="mt-1 text-lg font-bold">Your Financial Space</h1>
+            <div className="mt-1 flex flex-wrap items-center gap-3">
+              <h1 className="text-lg font-bold">Your Financial Space</h1>
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                  backendStatus === "connected"
+                    ? "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
+                    : "border-amber-400/30 bg-amber-500/10 text-amber-300"
+                }`}
+              >
+                {backendStatus === "connected"
+                  ? `Backend: ${summaryData?.account?.bankName || "Connected"} (${transactions.length} tx)`
+                  : backendStatus === "no-account"
+                    ? "Backend: Set Account ID"
+                    : backendStatus === "loading"
+                      ? "Backend: Loading..."
+                      : "Backend: Sample Fallback"}
+              </span>
+              <span
+                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                  agentStatus === "connected" || agentStatus === "live"
+                    ? "border-sky-400/30 bg-sky-500/10 text-sky-300"
+                    : "border-amber-400/30 bg-amber-500/10 text-amber-300"
+                }`}
+              >
+                {agentStatus === "live"
+                  ? "Agent: Live Analysis"
+                  : agentStatus === "connected"
+                    ? "Agent: Connected"
+                    : agentStatus === "loading"
+                      ? "Agent: Loading..."
+                      : "Agent: Sample Fallback"}
+              </span>
+            </div>
           </div>
 
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {sections.map((section) => {
               const isActive = activeSection === section.id;
 
@@ -220,6 +472,39 @@ function Dashboard() {
 
       <div className="mx-auto max-w-[1500px] space-y-24 px-5 py-10 sm:px-8 lg:px-10">
 
+        {/* Connection status banner when needed */}
+        {(backendError || agentError || backendStatus === "no-account") && (
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-400/20 bg-amber-500/5 px-5 py-4 text-xs text-amber-200">
+            <div>
+              {backendStatus === "no-account" && (
+                <p>
+                  No Account ID selected yet — showing sample transaction charts. Set your Account ID in the header or upload a statement to see live PostgreSQL data.
+                </p>
+              )}
+              {backendError && <p>Backend notice: {backendError}</p>}
+              {agentError && <p>Agent notice: {agentError}</p>}
+            </div>
+            <div className="flex items-center gap-2">
+              {onNavigate && (
+                <button
+                  type="button"
+                  onClick={() => onNavigate("Upload Statements")}
+                  className="rounded-lg bg-blue-600 px-3 py-1.5 font-semibold text-white hover:bg-blue-500"
+                >
+                  Upload Statement
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={loadDashboardData}
+                className="rounded-lg border border-white/15 px-3 py-1.5 font-semibold text-white hover:bg-white/10"
+              >
+                Retry
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* 1. OVERVIEW */}
         <motion.section
           id="overview"
@@ -242,14 +527,28 @@ function Dashboard() {
               <p className="mt-5 max-w-2xl text-sm leading-7 text-slate-400">
                 Your personal finance investigation dashboard brings
                 spending patterns, unusual transactions, budgets, and
-                financial insights together in one place.
+                multi-agent AI insights together in one place.
               </p>
-              <button
-                onClick={() => scrollToSection("investigations")}
-                className="mt-7 rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-500"
-              >
-                Explore investigations →
-              </button>
+              <div className="mt-7 flex flex-wrap gap-3">
+                <button
+                  onClick={() => scrollToSection("investigations")}
+                  className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-500"
+                >
+                  Explore investigations →
+                </button>
+                {transactions.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={handleRunLiveAgent}
+                    disabled={isRunningLiveAgent}
+                    className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-6 py-3 text-sm font-semibold text-sky-300 transition hover:bg-sky-500/20 disabled:opacity-50"
+                  >
+                    {isRunningLiveAgent
+                      ? "Running AI Agents..."
+                      : "Run Live AI Investigation ✦"}
+                  </button>
+                )}
+              </div>
             </div>
 
             <motion.div
@@ -258,20 +557,25 @@ function Dashboard() {
             >
               <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-blue-500/20 blur-3xl" />
               <p className="relative text-sm text-slate-400">
-                Remaining balance
+                Net Cash Flow
               </p>
               <h3 className="relative mt-3 text-4xl font-bold">
-                ₹42,500
+                {money(remainingBalance)}
               </h3>
               <p className="relative mt-3 text-sm text-sky-300">
-                Example dashboard data
+                {hasBackendData
+                  ? `${summaryData.summary.totalTransactions} transactions analyzed`
+                  : "Sample dashboard data"}
               </p>
               <div className="relative mt-8 h-2 overflow-hidden rounded-full bg-white/10">
-                <div className="h-full w-1/2 rounded-full bg-gradient-to-r from-blue-600 to-sky-400" />
+                <div
+                  style={{ width: `${incomeRatio}%` }}
+                  className="h-full rounded-full bg-gradient-to-r from-blue-600 to-sky-400 transition-all duration-500"
+                />
               </div>
               <div className="relative mt-3 flex justify-between text-xs text-slate-400">
-                <span>Income ₹85,000</span>
-                <span>Expenses ₹42,500</span>
+                <span>Income {money(totalIncome)}</span>
+                <span>Expenses {money(totalExpenses)}</span>
               </div>
             </motion.div>
           </div>
@@ -279,29 +583,36 @@ function Dashboard() {
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
             <StatCard
               label="Total Income"
-              value="₹85,000"
-              change="Example monthly income"
+              value={money(totalIncome)}
+              change={
+                hasBackendData ? "Total credits from backend" : "Example monthly income"
+              }
               icon="↗"
               accent="text-emerald-400"
             />
             <StatCard
               label="Total Expenses"
-              value="₹42,500"
-              change="Example monthly expenses"
+              value={money(totalExpenses)}
+              change={
+                hasBackendData ? "Total debits from backend" : "Example monthly expenses"
+              }
               icon="↘"
               accent="text-rose-400"
             />
             <StatCard
-              label="Remaining Balance"
-              value="₹42,500"
+              label="Net Cash Flow"
+              value={money(remainingBalance)}
               change="Income minus expenses"
               icon="◈"
               accent="text-sky-400"
             />
             <StatCard
-              label="Savings"
-              value="₹20,000"
-              change="Example savings figure"
+              label="Projected Savings"
+              value={money(projectedSavings)}
+              change={
+                agentData?.financial_plan?.selected_strategy?.strategy_name ||
+                "AI strategy target"
+              }
               icon="✦"
               accent="text-amber-400"
             />
@@ -346,7 +657,7 @@ function Dashboard() {
                       stroke="#94A3B8"
                       tickLine={false}
                       axisLine={false}
-                      tickFormatter={(value) => `₹${value / 1000}k`}
+                      tickFormatter={(value) => `₹${Math.round(value / 1000)}k`}
                     />
                     <Tooltip
                       contentStyle={{
@@ -415,6 +726,69 @@ function Dashboard() {
               </div>
             </div>
           </div>
+
+          {/* Top Merchants & Recent Transactions when connected */}
+          {hasBackendData && (
+            <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_1.5fr]">
+              <div className="rounded-2xl border border-white/10 bg-[#142B4D]/50 p-5">
+                <h3 className="font-semibold">Top Merchants</h3>
+                <div className="mt-4 space-y-3">
+                  {(summaryData.topMerchants || []).length > 0 ? (
+                    summaryData.topMerchants.map((m) => (
+                      <div
+                        key={m.merchant}
+                        className="flex items-center justify-between rounded-xl border border-white/5 bg-[#080F20]/50 px-4 py-3 text-sm"
+                      >
+                        <span className="font-medium text-slate-200">
+                          {m.merchant}
+                        </span>
+                        <span className="font-semibold text-sky-300">
+                          {money(m.totalSpent)}
+                        </span>
+                      </div>
+                    ))
+                  ) : (
+                    <p className="text-xs text-slate-400">
+                      No merchant spend summary available yet.
+                    </p>
+                  )}
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-white/10 bg-[#142B4D]/50 p-5">
+                <h3 className="font-semibold">Recent Transactions</h3>
+                <div className="mt-4 max-h-64 space-y-2 overflow-y-auto pr-1">
+                  {transactions.slice(0, 8).map((tx) => {
+                    const debit = Number(tx.debit || 0);
+                    const credit = Number(tx.credit || 0);
+                    return (
+                      <div
+                        key={tx.id}
+                        className="flex items-center justify-between gap-4 rounded-xl border border-white/5 bg-[#080F20]/50 px-4 py-3 text-sm"
+                      >
+                        <div className="min-w-0">
+                          <p className="truncate font-medium text-white">
+                            {tx.merchant || tx.description}
+                          </p>
+                          <p className="text-xs text-slate-400">
+                            {String(tx.date || "").slice(0, 10)} ·{" "}
+                            {categorizeText(`${tx.merchant || ""} ${tx.description || ""}`)}
+                          </p>
+                        </div>
+                        <span
+                          className={`shrink-0 font-semibold ${
+                            credit > 0 ? "text-emerald-400" : "text-rose-300"
+                          }`}
+                        >
+                          {credit > 0 ? `+${money(credit)}` : `-${money(debit)}`}
+                        </span>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+            </div>
+          )}
         </section>
 
         {/* 3. INVESTIGATIONS */}
@@ -422,13 +796,13 @@ function Dashboard() {
           <SectionHeading
             eyebrow="AI investigation center"
             title="Unusual Activity"
-            description="Review example transaction patterns that may deserve attention. These are demonstration records, not actual bank findings."
+            description="Findings generated by the ORGIN Expense Investigation Agent with supporting historical evidence."
           />
 
           <div className="grid gap-4 lg:grid-cols-3">
             {investigations.map((item, index) => (
               <motion.button
-                key={item.title}
+                key={item.id || item.title}
                 onClick={() =>
                   setSelectedInvestigation(
                     selectedInvestigation === index ? null : index
@@ -443,7 +817,7 @@ function Dashboard() {
               >
                 <div className="flex items-center justify-between">
                   <span className="rounded-full bg-rose-500/10 px-3 py-1 text-xs text-rose-300">
-                    {item.severity} priority
+                    {item.severity} confidence
                   </span>
                   <span className="text-sky-400">↗</span>
                 </div>
@@ -454,12 +828,12 @@ function Dashboard() {
                 <div className="mt-6 flex items-end justify-between">
                   <div>
                     <p className="text-xs text-slate-500">Amount</p>
-                    <p className="mt-1 text-xl font-bold">{item.amount}</p>
+                    <p className="mt-1 text-xl font-bold">{money(item.amount)}</p>
                   </div>
                   <div className="text-right">
-                    <p className="text-xs text-slate-500">Confidence</p>
+                    <p className="text-xs text-slate-500">Category</p>
                     <p className="mt-1 font-semibold text-sky-300">
-                      {item.confidence}
+                      {item.category}
                     </p>
                   </div>
                 </div>
@@ -472,7 +846,7 @@ function Dashboard() {
             ))}
           </div>
 
-          {selectedInvestigation !== null && (
+          {selectedInvestigation !== null && investigations[selectedInvestigation] && (
             <motion.div
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
@@ -484,30 +858,26 @@ function Dashboard() {
               <p className="mt-3 text-sm text-slate-300">
                 {investigations[selectedInvestigation].description}
               </p>
-              <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                <div>
-                  <p className="text-xs text-slate-500">Category</p>
-                  <p className="mt-1 font-medium">
-                    {investigations[selectedInvestigation].category}
+
+              {investigations[selectedInvestigation].evidence?.length > 0 && (
+                <div className="mt-4">
+                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Supporting Evidence
                   </p>
+                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-300">
+                    {investigations[selectedInvestigation].evidence.map((ev, i) => (
+                      <li key={i}>{ev}</li>
+                    ))}
+                  </ul>
                 </div>
-                <div>
-                  <p className="text-xs text-slate-500">Amount</p>
-                  <p className="mt-1 font-medium">
-                    {investigations[selectedInvestigation].amount}
-                  </p>
+              )}
+
+              {investigations[selectedInvestigation].action && (
+                <div className="mt-4 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-4 text-sm text-emerald-200">
+                  <span className="font-semibold">Recommended action: </span>
+                  {investigations[selectedInvestigation].action}
                 </div>
-                <div>
-                  <p className="text-xs text-slate-500">Confidence</p>
-                  <p className="mt-1 font-medium">
-                    {investigations[selectedInvestigation].confidence}
-                  </p>
-                </div>
-              </div>
-              <p className="mt-5 text-xs text-amber-300">
-                Demonstration only: connect the investigation API to display
-                verified transaction evidence.
-              </p>
+              )}
             </motion.div>
           )}
         </section>
@@ -517,8 +887,21 @@ function Dashboard() {
           <SectionHeading
             eyebrow="Budget intelligence"
             title="Your Budget Tracker"
-            description="Compare example spending against category limits and identify categories that need attention."
+            description="Compare category spending against limits and review budget overrun alerts from the Planning Agent."
           />
+
+          {agentData?.financial_plan?.budget_overrun_warnings?.length > 0 && (
+            <div className="mb-6 space-y-2">
+              {agentData.financial_plan.budget_overrun_warnings.map((warning, idx) => (
+                <div
+                  key={idx}
+                  className="rounded-xl border border-rose-400/25 bg-rose-500/10 px-4 py-3 text-sm text-rose-200"
+                >
+                  ⚠ {warning}
+                </div>
+              ))}
+            </div>
+          )}
 
           <div className="grid gap-4 md:grid-cols-2">
             {budgets.map((budget, index) => {
@@ -577,14 +960,36 @@ function Dashboard() {
         <section id="recommendations" className="scroll-mt-28">
           <SectionHeading
             eyebrow="Smart financial insights"
-            title="AI Recommendations"
-            description="Example recommendations based on the sample spending patterns shown in this dashboard."
+            title="AI Recommendations & Monitoring"
+            description="Simulated saving strategies and adaptive monitoring guidance from the ORGIN Agentic Engine."
           />
+
+          {agentData?.monitoring_report && (
+            <div className="mb-6 rounded-2xl border border-sky-400/20 bg-[#142B4D]/60 p-5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <p className="text-xs uppercase tracking-wider text-sky-400">
+                    Monitoring Agent Report
+                  </p>
+                  <h3 className="mt-1 text-base font-semibold">
+                    Strategy: {agentData.monitoring_report.strategy_evaluated}
+                  </h3>
+                </div>
+                <span className="rounded-full border border-amber-400/30 bg-amber-500/10 px-3 py-1 text-xs font-semibold text-amber-300">
+                  {agentData.monitoring_report.compliance_status} ·{" "}
+                  {agentData.monitoring_report.decision}
+                </span>
+              </div>
+              <p className="mt-3 text-sm leading-6 text-slate-300">
+                {agentData.monitoring_report.observed_behavior_summary}
+              </p>
+            </div>
+          )}
 
           <div className="space-y-4">
             {displayedRecommendations.map((item, index) => (
               <motion.div
-                key={item.number}
+                key={`${item.number}-${item.title}`}
                 initial={{ opacity: 0, x: -15 }}
                 whileInView={{ opacity: 1, x: 0 }}
                 viewport={{ once: true }}
@@ -607,16 +1012,18 @@ function Dashboard() {
             ))}
           </div>
 
-          <button
-            onClick={() =>
-              setShowAllRecommendations(!showAllRecommendations)
-            }
-            className="mt-6 rounded-xl border border-sky-400/30 px-5 py-3 text-sm font-semibold text-sky-300 transition hover:bg-sky-400/10"
-          >
-            {showAllRecommendations
-              ? "Show less ↑"
-              : "View all recommendations →"}
-          </button>
+          {recommendations.length > 2 && (
+            <button
+              onClick={() =>
+                setShowAllRecommendations(!showAllRecommendations)
+              }
+              className="mt-6 rounded-xl border border-sky-400/30 px-5 py-3 text-sm font-semibold text-sky-300 transition hover:bg-sky-400/10"
+            >
+              {showAllRecommendations
+                ? "Show less ↑"
+                : "View all recommendations →"}
+            </button>
+          )}
         </section>
 
         {/* FOOTER */}
@@ -626,9 +1033,6 @@ function Dashboard() {
           </p>
           <p className="mt-2 text-xs text-slate-500">
             Agentic Personal Finance Investigator
-          </p>
-          <p className="mt-2 text-xs text-slate-600">
-            Demonstration dashboard using sample data
           </p>
         </footer>
       </div>
