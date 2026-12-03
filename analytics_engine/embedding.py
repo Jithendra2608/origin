@@ -1,10 +1,14 @@
 
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 from google import genai
 from google.genai import types
 
-load_dotenv()
+ROOT_DIR = Path(__file__).resolve().parents[1]
+ENV_PATH = ROOT_DIR / "backend" / ".env"
+
+load_dotenv(ENV_PATH)
 
 api_key = os.getenv("GEMINI_API_KEY")
 

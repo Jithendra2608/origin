@@ -2,8 +2,8 @@
 
 from qdrant_client.models import VectorParams, Distance
 
-from config import COLLECTION_NAME, VECTOR_SIZE
-from database import get_qdrant_client
+from .config import COLLECTION_NAME, VECTOR_SIZE
+from .database import get_qdrant_client
 
 
 def create_collection():

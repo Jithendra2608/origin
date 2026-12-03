@@ -288,7 +288,8 @@ export async function checkBackendHealth() {
 export function buildAgentPayloadFromTransactions(
   accountId,
   transactions = [],
-  summary = null
+  summary = null,
+  userId = null
 ) {
   const debits = transactions.filter((tx) => Number(tx.debit || 0) > 0);
   const categoryTotals = {};
@@ -375,11 +376,13 @@ export function buildAgentPayloadFromTransactions(
   }
 
   return {
-    user_id: accountId || "usr_101",
+    user_id: userId,
+    account_id: accountId,
     monthly_income: Number(summary?.totalReceived || 45000),
     budgets,
     flagged_anomalies: flaggedAnomalies,
     historical_context: historicalContext,
+    transactions,
     new_incoming_transactions: [],
   };
 }
