@@ -4,15 +4,16 @@ import { fetchAgentDemo, getUserSettings } from "../services/api.js";
 
 function Header({
   activePage,
+  authUser,
   accountId,
   accounts = [],
   onAccountIdChange,
   onCreateAccount,
+  onSignOut,
   onNavigate,
 }) {
-  const [draftAccountId, setDraftAccountId] = useState(accountId || "");
-  const [isEditingAccount, setIsEditingAccount] = useState(false);
-  const [newBankName, setNewBankName] = useState("");
+  const [isAddingAccount, setIsAddingAccount] = useState(false);
+  const [newAccountType, setNewAccountType] = useState("Business");
   const [isCreating, setIsCreating] = useState(false);
 
   const [showNotifications, setShowNotifications] = useState(false);
@@ -20,7 +21,7 @@ function Header({
   const [notifications, setNotifications] = useState([]);
 
   const userSettings = getUserSettings();
-  const displayName = (userSettings.displayName || "Santhosh").trim();
+  const displayName = (authUser?.name || userSettings.displayName || "Santhosh").trim();
   const avatarLetter = displayName.charAt(0).toUpperCase() || "S";
 
   useEffect(() => {
@@ -88,20 +89,20 @@ function Header({
 
   const currentPage = pageDetails[activePage] || pageDetails.Dashboard;
 
-  const saveAccountId = (event) => {
-    event.preventDefault();
-    onAccountIdChange?.(draftAccountId);
-    setIsEditingAccount(false);
-  };
+  const activeAccount = accounts.find((acc) => acc.id === accountId);
+  const primaryBankName =
+    accounts[0]?.bankName || authUser?.bankName || "Primary Bank";
 
   const handleQuickCreate = async (event) => {
     event.preventDefault();
-    if (!newBankName.trim() || !onCreateAccount || isCreating) return;
+    if (!onCreateAccount || isCreating) return;
     setIsCreating(true);
     try {
-      await onCreateAccount({ bankName: newBankName.trim() });
-      setNewBankName("");
-      setIsEditingAccount(false);
+      await onCreateAccount({
+        bankName: primaryBankName,
+        accountType: newAccountType,
+      });
+      setIsAddingAccount(false);
     } catch {
       // Handled by caller/banner if offline
     } finally {
@@ -121,17 +122,21 @@ function Header({
       </div>
 
       <div className="relative flex flex-wrap items-center gap-3">
-        {isEditingAccount ? (
+        {isAddingAccount ? (
           <div className="flex flex-wrap items-center gap-2">
             {onCreateAccount && (
               <form onSubmit={handleQuickCreate} className="flex items-center gap-1.5">
-                <input
-                  type="text"
-                  value={newBankName}
-                  onChange={(e) => setNewBankName(e.target.value)}
-                  placeholder="New bank name (e.g. HDFC)"
-                  className="w-44 rounded-xl border border-emerald-400/40 bg-[#080F20] px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-emerald-400"
-                />
+                <span className="text-xs font-medium text-slate-300">
+                  {primaryBankName}:
+                </span>
+                <select
+                  value={newAccountType}
+                  onChange={(e) => setNewAccountType(e.target.value)}
+                  className="rounded-xl border border-emerald-400/40 bg-[#080F20] px-2.5 py-2 text-xs text-white outline-none"
+                >
+                  <option value="Savings">Savings</option>
+                  <option value="Business">Business</option>
+                </select>
                 <button
                   type="submit"
                   disabled={isCreating}
@@ -141,31 +146,13 @@ function Header({
                 </button>
               </form>
             )}
-            <form onSubmit={saveAccountId} className="flex items-center gap-1.5">
-              <input
-                type="text"
-                value={draftAccountId}
-                onChange={(event) => setDraftAccountId(event.target.value)}
-                placeholder="Or paste account UUID..."
-                className="w-44 rounded-xl border border-sky-400/40 bg-[#080F20] px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-sky-400"
-              />
-              <button
-                type="submit"
-                className="rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
-              >
-                Save
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setDraftAccountId(accountId || "");
-                  setIsEditingAccount(false);
-                }}
-                className="rounded-xl border border-white/10 px-3 py-2 text-xs text-slate-300 transition hover:bg-white/5"
-              >
-                Cancel
-              </button>
-            </form>
+            <button
+              type="button"
+              onClick={() => setIsAddingAccount(false)}
+              className="rounded-xl border border-white/10 px-3 py-2 text-xs text-slate-300 transition hover:bg-white/5"
+            >
+              Cancel
+            </button>
           </div>
         ) : (
           <div className="hidden items-center gap-2 md:flex">
@@ -184,20 +171,13 @@ function Header({
             )}
             <button
               type="button"
-              onClick={() => {
-                setDraftAccountId(accountId || "");
-                setIsEditingAccount(true);
-              }}
+              onClick={() => setIsAddingAccount(true)}
               className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-left transition hover:border-sky-400/40"
-              title="Create a new account or paste an Account ID UUID"
+              title="Add a Savings or Business account"
             >
               <SearchIcon className="h-4 w-4 text-sky-400" />
               <span className="text-xs text-slate-300">
-                {accounts.length > 0
-                  ? "+ Account"
-                  : accountId
-                    ? `Account: ${accountId.slice(0, 8)}...`
-                    : "Set / Create Account"}
+                + Add Account
               </span>
             </button>
           </div>
@@ -280,11 +260,18 @@ function Header({
           {showProfileMenu && (
             <div className="absolute right-0 mt-2 w-60 rounded-2xl border border-white/15 bg-[#0B1930] p-4 shadow-2xl shadow-black/50">
               <p className="text-sm font-semibold text-white">{displayName}</p>
+              {(authUser?.username || authUser?.email) && (
+                <p className="mt-0.5 truncate text-xs text-sky-300">
+                  @{authUser.username || authUser.email}
+                </p>
+              )}
               <p className="mt-0.5 text-xs text-slate-400">
                 Currency: {userSettings.currency || "INR"}
               </p>
               <p className="mt-1 truncate text-[11px] text-slate-500">
-                {accountId ? `Account: ${accountId}` : "No Account ID set"}
+                {activeAccount
+                  ? `${activeAccount.bankName} · ${activeAccount.accountType || activeAccount.currency}`
+                  : "No bank account selected"}
               </p>
               <div className="mt-3 space-y-1.5 border-t border-white/10 pt-3">
                 {onNavigate && (
@@ -310,6 +297,18 @@ function Header({
                       Workspace Settings
                     </button>
                   </>
+                )}
+                {onSignOut && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowProfileMenu(false);
+                      onSignOut();
+                    }}
+                    className="w-full rounded-lg px-3 py-2 text-left text-xs font-semibold text-rose-300 transition hover:bg-rose-500/10"
+                  >
+                    Sign Out
+                  </button>
                 )}
               </div>
             </div>

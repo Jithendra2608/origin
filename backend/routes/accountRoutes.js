@@ -1,12 +1,15 @@
 const express = require("express");
 const prisma = require("../services/prisma");
+const logAudit = require("../services/auditLogger");
 
 const router = express.Router();
 
-// GET: List all accounts
+// GET: List accounts (optionally filtered by userId)
 router.get("/", async (req, res) => {
     try {
+        const { userId } = req.query;
         const accounts = await prisma.account.findMany({
+            where: userId ? { userId: String(userId) } : undefined,
             orderBy: { createdAt: "desc" },
             select: {
                 id: true,
@@ -59,11 +62,28 @@ router.post("/", async (req, res) => {
             resolvedUserId = demoUser.id;
         }
 
+        const cleanBankName = String(bankName).trim();
+        const cleanAccountType = accountType ? String(accountType).trim() : "Savings";
+
+        const duplicate = await prisma.account.findFirst({
+            where: {
+                userId: resolvedUserId,
+                bankName: { equals: cleanBankName, mode: "insensitive" },
+                accountType: { equals: cleanAccountType, mode: "insensitive" }
+            }
+        });
+
+        if (duplicate) {
+            return res.status(409).json({
+                error: `You already have a ${cleanAccountType} account for ${cleanBankName}.`
+            });
+        }
+
         const account = await prisma.account.create({
             data: {
                 userId: resolvedUserId,
-                bankName: String(bankName).trim(),
-                accountType: accountType ? String(accountType).trim() : null,
+                bankName: cleanBankName,
+                accountType: cleanAccountType,
                 accountNumberLast4: accountNumberLast4
                     ? String(accountNumberLast4).trim().slice(-4)
                     : null,
@@ -78,6 +98,14 @@ router.post("/", async (req, res) => {
                 currency: true,
                 createdAt: true
             }
+        });
+
+        await logAudit({
+            userId: resolvedUserId,
+            action: "CREATE_ACCOUNT",
+            entityType: "Account",
+            entityId: account.id,
+            metadata: { bankName: account.bankName, accountType: account.accountType }
         });
 
         return res.status(201).json({

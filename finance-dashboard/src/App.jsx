@@ -10,11 +10,19 @@ import SpendingAnalytics from "./pages/SpendingAnalytics.jsx";
 import InvestigationFeed from "./pages/InvestigationFeed.jsx";
 import BudgetTracker from "./pages/BudgetTracker.jsx";
 import Settings from "./pages/Settings.jsx";
-import { createAccount, fetchAccounts } from "./services/api.js";
+import AuthPage from "./pages/AuthPage.jsx";
+import {
+  clearAuthUser,
+  createAccount,
+  fetchAccounts,
+  getAuthUser,
+  saveAuthUser,
+} from "./services/api.js";
 
 const ACCOUNT_STORAGE_KEY = "orgin_account_id";
 
 function App() {
+  const [authUser, setAuthUser] = useState(() => getAuthUser());
   const [activePage, setActivePage] = useState("Dashboard");
   const [accounts, setAccounts] = useState([]);
   const [accountId, setAccountId] = useState(() => {
@@ -41,8 +49,9 @@ function App() {
   }, []);
 
   const loadAccounts = useCallback(async () => {
+    if (!authUser?.id) return;
     try {
-      const res = await fetchAccounts();
+      const res = await fetchAccounts(authUser.id);
       const list = res?.accounts || [];
       setAccounts(list);
       if (list.length > 0) {
@@ -56,18 +65,44 @@ function App() {
           }
           return firstId;
         });
+      } else {
+        handleAccountIdChange("");
       }
     } catch {
       // Backend may be offline; ignore silently
     }
-  }, []);
+  }, [authUser?.id, handleAccountIdChange]);
 
   useEffect(() => {
     loadAccounts();
   }, [loadAccounts]);
 
+  const handleAuthSuccess = (user, userAccounts = []) => {
+    saveAuthUser(user);
+    setAuthUser(user);
+    setAccounts(userAccounts);
+    if (userAccounts.length > 0) {
+      handleAccountIdChange(userAccounts[0].id);
+    } else {
+      handleAccountIdChange("");
+    }
+    setActivePage("Dashboard");
+    setDataRefreshKey((prev) => prev + 1);
+  };
+
+  const handleSignOut = () => {
+    clearAuthUser();
+    setAuthUser(null);
+    setAccounts([]);
+    handleAccountIdChange("");
+    setActivePage("Dashboard");
+  };
+
   const handleCreateAccount = async (payload) => {
-    const res = await createAccount(payload);
+    const res = await createAccount({
+      ...payload,
+      userId: authUser?.id,
+    });
     if (res?.account?.id) {
       setAccounts((prev) => [res.account, ...prev]);
       handleAccountIdChange(res.account.id);
@@ -86,6 +121,10 @@ function App() {
     });
   }, [activePage]);
 
+  if (!authUser) {
+    return <AuthPage onAuthSuccess={handleAuthSuccess} />;
+  }
+
   return (
     <div className="flex min-h-screen bg-[#080F20] text-white">
       <Sidebar
@@ -96,16 +135,19 @@ function App() {
       <div className="min-w-0 flex-1">
         <Header
           activePage={activePage}
+          authUser={authUser}
           accountId={accountId}
           accounts={accounts}
           onAccountIdChange={handleAccountIdChange}
           onCreateAccount={handleCreateAccount}
+          onSignOut={handleSignOut}
           onNavigate={setActivePage}
         />
 
         {activePage === "Dashboard" && (
           <Dashboard
             key={`dashboard-${dataRefreshKey}`}
+            authUser={authUser}
             accountId={accountId}
             onNavigate={setActivePage}
           />
@@ -114,6 +156,7 @@ function App() {
         {activePage === "Upload Statements" && (
           <UploadStatements
             key="upload"
+            authUser={authUser}
             accountId={accountId}
             accounts={accounts}
             onAccountIdChange={handleAccountIdChange}
@@ -134,13 +177,16 @@ function App() {
         {activePage === "Investigation Feed" && (
           <InvestigationFeed
             key={`investigations-${dataRefreshKey}`}
+            authUser={authUser}
             accountId={accountId}
+            onNavigate={setActivePage}
           />
         )}
 
         {activePage === "Budget Tracker" && (
           <BudgetTracker
             key={`budgets-${dataRefreshKey}`}
+            authUser={authUser}
             accountId={accountId}
           />
         )}
@@ -148,9 +194,12 @@ function App() {
         {activePage === "Settings" && (
           <Settings
             key="settings"
+            authUser={authUser}
             accountId={accountId}
+            accounts={accounts}
             onAccountIdChange={handleAccountIdChange}
             onSettingsChange={triggerDataRefresh}
+            onSignOut={handleSignOut}
           />
         )}
       </div>

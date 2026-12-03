@@ -1,4 +1,3 @@
-
 import { useRef, useState } from "react";
 
 import {
@@ -11,6 +10,7 @@ import {
 import { uploadStatement } from "../services/api.js";
 
 function UploadStatements({
+  authUser,
   accountId,
   accounts = [],
   onAccountIdChange,
@@ -19,9 +19,11 @@ function UploadStatements({
   onNavigate,
 }) {
   const [selectedFile, setSelectedFile] = useState(null);
-  const [localAccountId, setLocalAccountId] = useState(accountId || "");
-  const [newBankName, setNewBankName] = useState("");
+  const [newAccountType, setNewAccountType] = useState("Business");
   const [isCreatingAccount, setIsCreatingAccount] = useState(false);
+
+  const primaryBankName =
+    accounts[0]?.bankName || authUser?.bankName || "Primary Bank";
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [uploadResult, setUploadResult] = useState(null);
@@ -78,14 +80,9 @@ function UploadStatements({
   const handleUpload = async () => {
     if (!selectedFile || isUploading) return;
 
-    const targetAccountId = (localAccountId || accountId || "").trim();
-    if (!targetAccountId) {
-      setError("Please enter your Account ID (UUID) before uploading.");
+    if (!accountId) {
+      setError("Please select or create a bank account before uploading.");
       return;
-    }
-
-    if (targetAccountId !== accountId) {
-      onAccountIdChange?.(targetAccountId);
     }
 
     setIsUploading(true);
@@ -94,7 +91,7 @@ function UploadStatements({
     setUploadResult(null);
 
     try {
-      const response = await uploadStatement(targetAccountId, selectedFile);
+      const response = await uploadStatement(accountId, selectedFile);
       setUploadResult(response);
       setMessage(response.message || "Statement processed successfully.");
       onUploadSuccess?.();
@@ -136,93 +133,78 @@ function UploadStatements({
         {/* Upload area */}
         <div className="rounded-3xl border border-white/10 bg-[#142B4D]/40 p-5 shadow-xl shadow-black/10 sm:p-8">
 
-          {/* Account selector / quick create */}
-          <div className="mb-6 space-y-3">
-            {accounts.length > 0 && (
-              <div>
-                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
-                  Select Bank Account
-                </label>
+          {/* User-scoped Account selector & Add Savings/Business sub-account */}
+          <div className="mb-6 grid gap-4 md:grid-cols-2">
+            <div>
+              <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+                Select Account{" "}
+                {authUser?.name ? `(@${authUser.username || authUser.name})` : ""}
+              </label>
+              {accounts.length > 0 ? (
                 <select
-                  value={localAccountId || accountId}
-                  onChange={(e) => {
-                    setLocalAccountId(e.target.value);
-                    onAccountIdChange?.(e.target.value);
-                  }}
+                  value={accountId}
+                  onChange={(e) => onAccountIdChange?.(e.target.value)}
                   className="mt-2 w-full rounded-xl border border-white/10 bg-[#080F20]/80 px-4 py-3 text-sm text-white outline-none focus:border-sky-400"
                 >
                   {accounts.map((acc) => (
                     <option key={acc.id} value={acc.id}>
-                      {acc.bankName} ({acc.accountType || acc.currency}) — {acc.id.slice(0, 8)}...
+                      {acc.bankName} ({acc.accountType || acc.currency})
                     </option>
                   ))}
                 </select>
-              </div>
-            )}
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <div>
-                <label
-                  htmlFor="account-id-input"
-                  className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
-                >
-                  Target Account ID (UUID)
-                </label>
-                <input
-                  id="account-id-input"
-                  type="text"
-                  value={localAccountId || accountId}
-                  onChange={(event) => setLocalAccountId(event.target.value)}
-                  placeholder="Paste UUID or create an account →"
-                  className="mt-2 w-full rounded-xl border border-white/10 bg-[#080F20]/80 px-4 py-3 text-sm text-white placeholder-slate-500 outline-none transition focus:border-sky-400"
-                />
-              </div>
-
-              {onCreateAccount && (
-                <div>
-                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Or Create New Account
-                  </label>
-                  <div className="mt-2 flex gap-2">
-                    <input
-                      type="text"
-                      value={newBankName}
-                      onChange={(e) => setNewBankName(e.target.value)}
-                      placeholder="Bank name (e.g. HDFC Bank)"
-                      className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#080F20]/80 px-4 py-3 text-sm text-white placeholder-slate-500 outline-none focus:border-emerald-400"
-                    />
-                    <button
-                      type="button"
-                      disabled={isCreatingAccount || !newBankName.trim()}
-                      onClick={async () => {
-                        setIsCreatingAccount(true);
-                        setError("");
-                        try {
-                          const created = await onCreateAccount({
-                            bankName: newBankName.trim(),
-                          });
-                          if (created?.id) {
-                            setLocalAccountId(created.id);
-                            setNewBankName("");
-                            setMessage(`Created account "${created.bankName}".`);
-                          }
-                        } catch (err) {
-                          setError(
-                            err?.message ||
-                              "Could not create account. Ensure backend (:3000) & PostgreSQL are running."
-                          );
-                        } finally {
-                          setIsCreatingAccount(false);
-                        }
-                      }}
-                      className="shrink-0 rounded-xl bg-emerald-600 px-4 py-3 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
-                    >
-                      {isCreatingAccount ? "Creating..." : "+ Create"}
-                    </button>
-                  </div>
+              ) : (
+                <div className="mt-2 rounded-xl border border-amber-400/20 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+                  No bank accounts yet for this user. Create one on the right →
                 </div>
               )}
             </div>
+
+            {onCreateAccount && (
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Add Account Type ({primaryBankName})
+                </label>
+                <div className="mt-2 flex gap-2">
+                  <select
+                    value={newAccountType}
+                    onChange={(e) => setNewAccountType(e.target.value)}
+                    className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#080F20]/80 px-4 py-3 text-sm text-white outline-none focus:border-emerald-400"
+                  >
+                    <option value="Savings">Savings Account</option>
+                    <option value="Business">Business Account</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={isCreatingAccount}
+                    onClick={async () => {
+                      setIsCreatingAccount(true);
+                      setError("");
+                      try {
+                        const created = await onCreateAccount({
+                          bankName: primaryBankName,
+                          accountType: newAccountType,
+                        });
+                        if (created?.id) {
+                          setMessage(
+                            `Created ${created.accountType || ""} account for ${created.bankName}.`
+                          );
+                        }
+                      } catch (err) {
+                        setError(
+                          err?.message ||
+                            "Could not create account. Ensure backend (:3000) & PostgreSQL are running."
+                        );
+                      } finally {
+                        setIsCreatingAccount(false);
+                      }
+                    }}
+                    className="shrink-0 rounded-xl bg-emerald-600 px-5 py-3 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+                  >
+                    {isCreatingAccount ? "Adding..." : "+ Add"}
+                  </button>
+                </div>
+              </div>
+            )}
           </div>
 
           <div

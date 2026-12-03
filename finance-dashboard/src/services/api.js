@@ -19,10 +19,56 @@ async function parseJsonResponse(response) {
   return data;
 }
 
-// ---------------- Backend Account & Transaction APIs (Port 3000) ----------------
+// ---------------- Backend Auth, Account & Transaction APIs (Port 3000) ----------------
 
-export async function fetchAccounts() {
-  const response = await fetch(`${BACKEND_BASE}/api/accounts`);
+const AUTH_USER_KEY = "orgin_auth_user";
+
+export function getAuthUser() {
+  try {
+    const raw = localStorage.getItem(AUTH_USER_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAuthUser(user) {
+  try {
+    if (user) {
+      localStorage.setItem(AUTH_USER_KEY, JSON.stringify(user));
+    } else {
+      localStorage.removeItem(AUTH_USER_KEY);
+    }
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearAuthUser() {
+  saveAuthUser(null);
+}
+
+export async function registerUser(payload) {
+  const response = await fetch(`${BACKEND_BASE}/api/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonResponse(response);
+}
+
+export async function loginUser(payload) {
+  const response = await fetch(`${BACKEND_BASE}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonResponse(response);
+}
+
+export async function fetchAccounts(userId) {
+  const qs = userId ? `?userId=${encodeURIComponent(userId)}` : "";
+  const response = await fetch(`${BACKEND_BASE}/api/accounts${qs}`);
   return parseJsonResponse(response);
 }
 
@@ -111,6 +157,61 @@ export async function deleteTransaction(accountId, transactionId) {
     )}`,
     {
       method: "DELETE",
+    }
+  );
+  return parseJsonResponse(response);
+}
+
+// ---------------- Backend Budgets & Reports APIs (Port 3000) ----------------
+
+export async function fetchBudgets(userId) {
+  const response = await fetch(
+    `${BACKEND_BASE}/api/budgets?userId=${encodeURIComponent(userId)}`
+  );
+  return parseJsonResponse(response);
+}
+
+export async function saveBudgetDb(userId, categoryName, amount) {
+  const response = await fetch(`${BACKEND_BASE}/api/budgets`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId, categoryName, amount }),
+  });
+  return parseJsonResponse(response);
+}
+
+export async function resetBudgetsDb(userId) {
+  const response = await fetch(`${BACKEND_BASE}/api/budgets/reset`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId }),
+  });
+  return parseJsonResponse(response);
+}
+
+export async function fetchReports(userId) {
+  const response = await fetch(
+    `${BACKEND_BASE}/api/reports?userId=${encodeURIComponent(userId)}`
+  );
+  return parseJsonResponse(response);
+}
+
+export async function saveReport(userId, title, reportData) {
+  const response = await fetch(`${BACKEND_BASE}/api/reports`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ userId, title, reportData }),
+  });
+  return parseJsonResponse(response);
+}
+
+export async function updateReportStatusDb(reportId, transactionId, status) {
+  const response = await fetch(
+    `${BACKEND_BASE}/api/reports/${encodeURIComponent(reportId)}/status`,
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ transactionId, status }),
     }
   );
   return parseJsonResponse(response);
@@ -384,5 +485,105 @@ export function buildAgentPayloadFromTransactions(
     historical_context: historicalContext,
     transactions,
     new_incoming_transactions: [],
+  };
+}
+
+export function buildLocalInsightsFromTransactions(
+  accountId,
+  transactions = [],
+  summary = null
+) {
+  const payload = buildAgentPayloadFromTransactions(accountId, transactions, summary);
+
+  const findings = payload.flagged_anomalies.map((item) => {
+    const sameMerchantHistory = payload.historical_context.filter(
+      (h) => h.merchant.toLowerCase() === item.merchant.toLowerCase()
+    );
+    const evidence =
+      sameMerchantHistory.length > 0
+        ? sameMerchantHistory
+            .slice(0, 3)
+            .map(
+              (h) =>
+                `${h.merchant} transaction of ₹${Number(h.amount).toLocaleString("en-IN")} on ${h.date}`
+            )
+        : [`Calculated from ${transactions.length} uploaded transactions in ${item.category} category.`];
+
+    return {
+      transaction_id: item.transaction_id || `tx-${item.date}-${item.amount}`,
+      merchant: item.merchant,
+      amount: item.amount,
+      is_recurring: false,
+      possible_explanation: item.anomaly_reason,
+      supporting_evidence: evidence,
+      confidence_level: sameMerchantHistory.length > 0 ? "High" : "Medium",
+      clarification_needed: false,
+      clarification_question: "",
+      suggested_corrective_action: `Review this ${item.category} expense of ₹${Number(
+        item.amount
+      ).toLocaleString("en-IN")} against your ${item.category} budget.`,
+    };
+  });
+
+  const overrunWarnings = [];
+  let totalOverrun = 0;
+  Object.entries(payload.budgets).forEach(([category, b]) => {
+    if (b.current_spent > b.monthly_limit) {
+      const over = b.current_spent - b.monthly_limit;
+      totalOverrun += over;
+      overrunWarnings.push(
+        `${category} category has exceeded the monthly limit by ₹${over.toLocaleString("en-IN")}`
+      );
+    }
+  });
+
+  const topSpendCategory = Object.entries(payload.budgets).sort(
+    (a, b) => b[1].current_spent - a[1].current_spent
+  )[0];
+  const topCatName = topSpendCategory ? topSpendCategory[0] : "Spending";
+  const topCatSpent = topSpendCategory ? topSpendCategory[1].current_spent : 0;
+  const conservativeSave = Math.round((totalOverrun || topCatSpent * 0.1) || 0);
+  const balancedSave = Math.round((totalOverrun * 1.2 || topCatSpent * 0.2) || 0);
+
+  return {
+    user_id: payload.user_id,
+    investigation_report: { findings },
+    financial_plan: {
+      budget_overrun_warnings: overrunWarnings,
+      simulated_scenarios: [
+        {
+          strategy_name: "Conservative Adjustments",
+          target_categories: [topCatName],
+          specific_actions: [
+            `Cap ${topCatName} spending to stay within your monthly budget`,
+          ],
+          projected_monthly_savings: conservativeSave,
+          practicality_score: 8,
+        },
+        {
+          strategy_name: "Balanced Optimization",
+          target_categories: [topCatName],
+          specific_actions: [
+            `Reduce discretionary ${topCatName} expenses by 20% based on uploaded statement totals`,
+          ],
+          projected_monthly_savings: balancedSave,
+          practicality_score: 7,
+        },
+      ],
+      selected_strategy: {
+        strategy_name: "Balanced Optimization",
+        target_categories: [topCatName],
+        specific_actions: [
+          `Reduce discretionary ${topCatName} expenses by 20% based on uploaded statement totals`,
+        ],
+        projected_monthly_savings: balancedSave,
+        practicality_score: 7,
+      },
+      selection_reasoning:
+        overrunWarnings.length > 0
+          ? `Addresses ${overrunWarnings.length} budget overrun(s) calculated from your uploaded statement.`
+          : `Calculated from your uploaded statement's highest spending category (${topCatName}: ₹${topCatSpent.toLocaleString("en-IN")}).`,
+    },
+    monitoring_report: null,
   };
 }

@@ -7,57 +7,16 @@ import {
 } from "../components/Icons.jsx";
 import {
   buildAgentPayloadFromTransactions,
+  buildLocalInsightsFromTransactions,
   categorizeText,
-  fetchAgentDemo,
   fetchTransactionSummary,
   fetchTransactions,
   runAgentInvestigation,
+  saveReport,
+  updateReportStatusDb,
 } from "../services/api.js";
 
 const STATUS_STORAGE_KEY = "orgin_investigation_statuses";
-
-const fallbackInvestigations = [
-  {
-    id: "sample-1",
-    merchant: "Amazon",
-    category: "Shopping",
-    amount: 12999,
-    date: "2026-11-10",
-    risk: "High",
-    reason: "Unusually high spending compared to your previous purchases.",
-    evidence: [
-      "Your average Amazon transaction is ₹2,500. This transaction is approximately 5 times higher.",
-    ],
-    action: "Verify the order and review shopping budget.",
-    status: "Pending",
-  },
-  {
-    id: "sample-2",
-    merchant: "Netflix",
-    category: "Subscriptions",
-    amount: 649,
-    date: "2026-11-09",
-    risk: "Medium",
-    reason: "Recurring subscription price has increased.",
-    evidence: [
-      "Your previous subscription payment was ₹499. The latest payment is ₹649.",
-    ],
-    action: "Check subscription tier and downgrade if needed.",
-    status: "Pending",
-  },
-  {
-    id: "sample-3",
-    merchant: "Swiggy",
-    category: "Food",
-    amount: 1850,
-    date: "2026-11-08",
-    risk: "Low",
-    reason: "Food delivery spending is higher than your usual pattern.",
-    evidence: ["Your average food delivery transaction is ₹450."],
-    action: "Set a per-order food delivery limit.",
-    status: "Pending",
-  },
-];
 
 function loadSavedStatuses() {
   try {
@@ -87,43 +46,72 @@ function mapFindingsToFeed(findings = [], savedStatuses = {}) {
   }));
 }
 
-function InvestigationFeed({ accountId }) {
-  const [investigations, setInvestigations] = useState(fallbackInvestigations);
+function InvestigationFeed({ authUser, accountId, onNavigate }) {
+  const [investigations, setInvestigations] = useState([]);
   const [agentMeta, setAgentMeta] = useState(null);
-  const [sourceMode, setSourceMode] = useState("loading");
+  const [savedReportId, setSavedReportId] = useState(null);
+  const [sourceMode, setSourceMode] = useState("idle");
   const [error, setError] = useState("");
   const [isRunningLive, setIsRunningLive] = useState(false);
 
   const [filter, setFilter] = useState("All");
   const [expandedId, setExpandedId] = useState(null);
 
-  const loadFromAgentDemo = useCallback(async () => {
+  const loadCalculatedFindings = useCallback(async () => {
+    if (!accountId) {
+      setInvestigations([]);
+      setAgentMeta(null);
+      setSourceMode("no-account");
+      setError("");
+      return;
+    }
+
     setSourceMode("loading");
     setError("");
     try {
-      const data = await fetchAgentDemo();
-      const savedStatuses = loadSavedStatuses();
-      const findings = data?.investigation_report?.findings || [];
-      if (findings.length > 0) {
-        setInvestigations(mapFindingsToFeed(findings, savedStatuses));
+      const [summaryRes, txRes] = await Promise.all([
+        fetchTransactionSummary(accountId),
+        fetchTransactions(accountId),
+      ]);
+      const transactions = txRes?.transactions || [];
+      if (transactions.length === 0) {
+        setInvestigations([]);
+        setAgentMeta(null);
+        setSourceMode("empty");
+        return;
       }
+
+      const calculated = buildLocalInsightsFromTransactions(
+        accountId,
+        transactions,
+        summaryRes?.summary
+      );
+      const savedStatuses = loadSavedStatuses();
+      setInvestigations(
+        mapFindingsToFeed(
+          calculated.investigation_report?.findings || [],
+          savedStatuses
+        )
+      );
       setAgentMeta({
-        financialPlan: data?.financial_plan || null,
-        monitoringReport: data?.monitoring_report || null,
+        financialPlan: calculated.financial_plan || null,
+        monitoringReport: calculated.monitoring_report || null,
       });
-      setSourceMode("agent-demo");
+      setSourceMode("calculated");
     } catch (err) {
-      setSourceMode("fallback");
+      setInvestigations([]);
+      setAgentMeta(null);
+      setSourceMode("error");
       setError(
         err?.message ||
-          "Agent engine is offline; showing sample investigations."
+          "Could not load account transactions from backend (:3000)."
       );
     }
-  }, []);
+  }, [accountId]);
 
   useEffect(() => {
-    loadFromAgentDemo();
-  }, [loadFromAgentDemo]);
+    loadCalculatedFindings();
+  }, [loadCalculatedFindings]);
 
   const handleRunLiveInvestigation = async () => {
     if (!accountId || isRunningLive) return;
@@ -148,14 +136,23 @@ function InvestigationFeed({ accountId }) {
       const liveData = await runAgentInvestigation(payload);
       const savedStatuses = loadSavedStatuses();
       const findings = liveData?.investigation_report?.findings || [];
-      if (findings.length > 0) {
-        setInvestigations(mapFindingsToFeed(findings, savedStatuses));
-      }
+      setInvestigations(mapFindingsToFeed(findings, savedStatuses));
       setAgentMeta({
         financialPlan: liveData?.financial_plan || null,
         monitoringReport: liveData?.monitoring_report || null,
       });
       setSourceMode("agent-live");
+      if (authUser?.id) {
+        saveReport(
+          authUser.id,
+          `AI Investigation (${summaryRes?.account?.bankName || "Account"})`,
+          liveData
+        )
+          .then((r) => {
+            if (r?.report?.id) setSavedReportId(r.report.id);
+          })
+          .catch(() => {});
+      }
     } catch (err) {
       setError(err?.message || "Failed to run live investigation.");
     } finally {
@@ -175,6 +172,9 @@ function InvestigationFeed({ accountId }) {
       localStorage.setItem(STATUS_STORAGE_KEY, JSON.stringify(saved));
     } catch {
       // Ignore storage errors
+    }
+    if (savedReportId) {
+      updateReportStatusDb(savedReportId, id, newStatus).catch(() => {});
     }
   };
 
@@ -231,14 +231,14 @@ function InvestigationFeed({ accountId }) {
             </h1>
 
             <p className="mt-3 max-w-2xl text-sm leading-7 text-slate-400">
-              Review unusual transaction patterns, inspect supporting
-              evidence from the LangGraph Investigation Agent, and manage
-              review statuses.
+              Review unusual transaction patterns calculated from your uploaded
+              bank statements, or run the LangGraph AI Agent for deep root-cause
+              investigation.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {accountId && (
+            {accountId && investigations.length > 0 && (
               <button
                 type="button"
                 onClick={handleRunLiveInvestigation}
@@ -252,10 +252,10 @@ function InvestigationFeed({ accountId }) {
             )}
             <button
               type="button"
-              onClick={loadFromAgentDemo}
+              onClick={loadCalculatedFindings}
               className="rounded-xl border border-white/10 bg-white/5 px-4 py-2.5 text-xs font-semibold text-slate-300 transition hover:bg-white/10"
             >
-              Refresh Agent Feed
+              Refresh Feed
             </button>
           </div>
         </div>
@@ -263,6 +263,29 @@ function InvestigationFeed({ accountId }) {
         {error && (
           <div className="mb-6 rounded-xl border border-amber-400/20 bg-amber-500/10 p-4 text-xs text-amber-200">
             {error}
+          </div>
+        )}
+
+        {/* Empty / Onboarding state */}
+        {(sourceMode === "no-account" || sourceMode === "empty") && (
+          <div className="mb-8 rounded-2xl border border-sky-400/20 bg-[#142B4D]/50 p-10 text-center">
+            <h2 className="text-lg font-semibold text-white">
+              {sourceMode === "no-account"
+                ? "Create an account or upload a bank statement first"
+                : "No bank statements uploaded for this account yet"}
+            </h2>
+            <p className="mt-2 text-sm text-slate-400">
+              Once you upload a statement, unusual spikes and evidence will be calculated here automatically.
+            </p>
+            {onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate("Upload Statements")}
+                className="mt-5 rounded-xl bg-blue-600 px-5 py-2.5 text-xs font-semibold text-white transition hover:bg-blue-500"
+              >
+                Go to Upload Statements →
+              </button>
+            )}
           </div>
         )}
 
@@ -285,10 +308,10 @@ function InvestigationFeed({ accountId }) {
             </h2>
             <p className="mt-2 text-xs text-slate-500">
               {sourceMode === "agent-live"
-                ? "Live account investigation"
-                : sourceMode === "agent-demo"
-                  ? "From Agent Engine"
-                  : "Sample fallback"}
+                ? "Live AI Agent investigation"
+                : sourceMode === "calculated"
+                  ? "Calculated from uploaded statement"
+                  : "Waiting for statement"}
             </p>
           </div>
 
@@ -303,7 +326,7 @@ function InvestigationFeed({ accountId }) {
           </div>
         </div>
 
-        {/* Selected strategy & monitoring summary from agent */}
+        {/* Selected strategy summary */}
         {agentMeta?.financialPlan?.selected_strategy && (
           <div className="mb-8 rounded-2xl border border-sky-400/20 bg-[#142B4D]/45 p-5">
             <p className="text-xs font-semibold uppercase tracking-wider text-sky-400">
@@ -360,7 +383,6 @@ function InvestigationFeed({ accountId }) {
                 key={item.id}
                 className="rounded-2xl border border-white/10 bg-[#142B4D]/45 p-5 transition hover:border-sky-400/30 sm:p-6"
               >
-                {/* Card header */}
                 <div className="flex flex-wrap items-start justify-between gap-4">
                   <div className="flex items-center gap-4">
                     <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-blue-500/15">
@@ -385,7 +407,6 @@ function InvestigationFeed({ accountId }) {
                   </span>
                 </div>
 
-                {/* Amount */}
                 <div className="mt-6">
                   <p className="text-xs text-slate-500">
                     Transaction amount
@@ -396,10 +417,9 @@ function InvestigationFeed({ accountId }) {
                   </h2>
                 </div>
 
-                {/* Reason */}
                 <div className="mt-6">
                   <p className="text-sm font-semibold text-slate-200">
-                    Root-cause explanation
+                    Explanation
                   </p>
 
                   <p className="mt-2 text-sm leading-6 text-slate-400">
@@ -407,7 +427,6 @@ function InvestigationFeed({ accountId }) {
                   </p>
                 </div>
 
-                {/* Expand evidence */}
                 <button
                   type="button"
                   onClick={() =>
@@ -463,7 +482,6 @@ function InvestigationFeed({ accountId }) {
                   </div>
                 )}
 
-                {/* Footer */}
                 <div className="mt-6 flex flex-wrap items-center justify-between gap-4 border-t border-white/10 pt-5">
                   <div>
                     <p className="text-xs text-slate-500">
@@ -510,19 +528,21 @@ function InvestigationFeed({ accountId }) {
             );
           })}
 
-          {filteredInvestigations.length === 0 && (
-            <div className="rounded-2xl border border-white/10 bg-[#142B4D]/40 px-5 py-14 text-center">
-              <CheckCircleIcon className="mx-auto h-10 w-10 text-emerald-400" />
+          {filteredInvestigations.length === 0 &&
+            sourceMode !== "no-account" &&
+            sourceMode !== "empty" && (
+              <div className="rounded-2xl border border-white/10 bg-[#142B4D]/40 px-5 py-14 text-center">
+                <CheckCircleIcon className="mx-auto h-10 w-10 text-emerald-400" />
 
-              <h3 className="mt-4 font-semibold">
-                No investigations found
-              </h3>
+                <h3 className="mt-4 font-semibold">
+                  No investigations found
+                </h3>
 
-              <p className="mt-2 text-sm text-slate-400">
-                There are no records matching this filter.
-              </p>
-            </div>
-          )}
+                <p className="mt-2 text-sm text-slate-400">
+                  There are no records matching this filter.
+                </p>
+              </div>
+            )}
         </div>
 
       </div>
