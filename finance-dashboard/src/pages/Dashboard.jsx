@@ -89,6 +89,7 @@ function Dashboard({ authUser, accountId, onNavigate }) {
 
   const [summaryData, setSummaryData] = useState(null);
   const [transactions, setTransactions] = useState([]);
+  const [accountUserId, setAccountUserId] = useState(null);
   const [agentData, setAgentData] = useState(null);
 
   const [backendStatus, setBackendStatus] = useState("idle");
@@ -103,7 +104,11 @@ function Dashboard({ authUser, accountId, onNavigate }) {
     if (!accountId) {
       setSummaryData(null);
       setTransactions([]);
+
       setAgentData(null);
+
+      setAccountUserId(null);
+
       setBackendStatus("no-account");
       setAgentStatus("idle");
       setBackendError("");
@@ -132,7 +137,12 @@ function Dashboard({ authUser, accountId, onNavigate }) {
       ]);
       const txList = txRes?.transactions || [];
       setSummaryData(summaryRes);
+
       setTransactions(txList);
+
+      setTransactions(txRes?.transactions || []);
+      setAccountUserId(txRes?.account?.userId || null);
+
       setBackendStatus("connected");
 
       if (txList.length > 0) {
@@ -151,7 +161,11 @@ function Dashboard({ authUser, accountId, onNavigate }) {
     } catch (err) {
       setSummaryData(null);
       setTransactions([]);
+
       setAgentData(null);
+
+      setAccountUserId(null);
+
       setBackendStatus("error");
       setAgentStatus("idle");
       setBackendError(err?.message || "Could not connect to backend");
@@ -171,7 +185,8 @@ function Dashboard({ authUser, accountId, onNavigate }) {
       const payload = buildAgentPayloadFromTransactions(
         accountId,
         transactions,
-        summaryData?.summary
+        summaryData?.summary,
+        accountUserId
       );
       const liveResult = await runAgentInvestigation(payload);
       setAgentData(liveResult);
