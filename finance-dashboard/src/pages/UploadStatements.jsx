@@ -12,12 +12,16 @@ import { uploadStatement } from "../services/api.js";
 
 function UploadStatements({
   accountId,
+  accounts = [],
   onAccountIdChange,
+  onCreateAccount,
   onUploadSuccess,
   onNavigate,
 }) {
   const [selectedFile, setSelectedFile] = useState(null);
   const [localAccountId, setLocalAccountId] = useState(accountId || "");
+  const [newBankName, setNewBankName] = useState("");
+  const [isCreatingAccount, setIsCreatingAccount] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
   const [uploadResult, setUploadResult] = useState(null);
@@ -132,22 +136,93 @@ function UploadStatements({
         {/* Upload area */}
         <div className="rounded-3xl border border-white/10 bg-[#142B4D]/40 p-5 shadow-xl shadow-black/10 sm:p-8">
 
-          {/* Account ID input */}
-          <div className="mb-6">
-            <label
-              htmlFor="account-id-input"
-              className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
-            >
-              Target Account ID (UUID)
-            </label>
-            <input
-              id="account-id-input"
-              type="text"
-              value={localAccountId}
-              onChange={(event) => setLocalAccountId(event.target.value)}
-              placeholder="e.g. 71a59444-5611-422a-9957-204b00a4ae3d"
-              className="mt-2 w-full rounded-xl border border-white/10 bg-[#080F20]/80 px-4 py-3 text-sm text-white placeholder-slate-500 outline-none transition focus:border-sky-400"
-            />
+          {/* Account selector / quick create */}
+          <div className="mb-6 space-y-3">
+            {accounts.length > 0 && (
+              <div>
+                <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Select Bank Account
+                </label>
+                <select
+                  value={localAccountId || accountId}
+                  onChange={(e) => {
+                    setLocalAccountId(e.target.value);
+                    onAccountIdChange?.(e.target.value);
+                  }}
+                  className="mt-2 w-full rounded-xl border border-white/10 bg-[#080F20]/80 px-4 py-3 text-sm text-white outline-none focus:border-sky-400"
+                >
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.bankName} ({acc.accountType || acc.currency}) — {acc.id.slice(0, 8)}...
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="account-id-input"
+                  className="block text-xs font-semibold uppercase tracking-wider text-slate-400"
+                >
+                  Target Account ID (UUID)
+                </label>
+                <input
+                  id="account-id-input"
+                  type="text"
+                  value={localAccountId || accountId}
+                  onChange={(event) => setLocalAccountId(event.target.value)}
+                  placeholder="Paste UUID or create an account →"
+                  className="mt-2 w-full rounded-xl border border-white/10 bg-[#080F20]/80 px-4 py-3 text-sm text-white placeholder-slate-500 outline-none transition focus:border-sky-400"
+                />
+              </div>
+
+              {onCreateAccount && (
+                <div>
+                  <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
+                    Or Create New Account
+                  </label>
+                  <div className="mt-2 flex gap-2">
+                    <input
+                      type="text"
+                      value={newBankName}
+                      onChange={(e) => setNewBankName(e.target.value)}
+                      placeholder="Bank name (e.g. HDFC Bank)"
+                      className="min-w-0 flex-1 rounded-xl border border-white/10 bg-[#080F20]/80 px-4 py-3 text-sm text-white placeholder-slate-500 outline-none focus:border-emerald-400"
+                    />
+                    <button
+                      type="button"
+                      disabled={isCreatingAccount || !newBankName.trim()}
+                      onClick={async () => {
+                        setIsCreatingAccount(true);
+                        setError("");
+                        try {
+                          const created = await onCreateAccount({
+                            bankName: newBankName.trim(),
+                          });
+                          if (created?.id) {
+                            setLocalAccountId(created.id);
+                            setNewBankName("");
+                            setMessage(`Created account "${created.bankName}".`);
+                          }
+                        } catch (err) {
+                          setError(
+                            err?.message ||
+                              "Could not create account. Ensure backend (:3000) & PostgreSQL are running."
+                          );
+                        } finally {
+                          setIsCreatingAccount(false);
+                        }
+                      }}
+                      className="shrink-0 rounded-xl bg-emerald-600 px-4 py-3 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+                    >
+                      {isCreatingAccount ? "Creating..." : "+ Create"}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
           </div>
 
           <div

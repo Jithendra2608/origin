@@ -3,6 +3,7 @@ require("dotenv").config();
 
 const express = require("express");
 const transactionRoutes = require("./routes/transactionRoutes");
+const accountRoutes = require("./routes/accountRoutes");
 
 const app = express();
 
@@ -14,7 +15,8 @@ app.get("/", (req, res) => {
     });
 });
 
-// Transaction APIs
+// Account & Transaction APIs
+app.use("/api/accounts", accountRoutes);
 app.use("/api/transactions", transactionRoutes);
 
 // Error handler

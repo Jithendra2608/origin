@@ -1,0 +1,15 @@
+Date,Description,Debit,Credit,Balance
+01-09-2026,Monthly Salary Credit,0,45000,45000
+15-09-2026,Netflix India Subscription,499,0,44501
+01-10-2026,Monthly Salary Credit,0,45000,89501
+15-10-2026,Netflix India Subscription,499,0,89002
+01-11-2026,Monthly Salary Credit,0,45000,134002
+02-11-2026,Swiggy Food Delivery,220,0,133782
+05-11-2026,Zomato Dinner Order,310,0,133472
+09-11-2026,Swiggy Lunch Order,580,0,132892
+10-11-2026,Amazon Electronics Purchase,3200,0,129692
+12-11-2026,Uber Airport Ride,420,0,129272
+14-11-2026,Swiggy Bulk Party Order,2500,0,126772
+15-11-2026,Netflix India Subscription,649,0,126123
+18-11-2026,Myntra Fashion Shopping,1800,0,124323
+20-11-2026,Swiggy Quick Order,240,0,124083
