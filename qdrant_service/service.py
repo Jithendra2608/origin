@@ -4,8 +4,8 @@ from uuid import UUID
 
 from qdrant_client.models import PointStruct, Filter, FieldCondition, MatchValue
 
-from config import COLLECTION_NAME, VECTOR_SIZE
-from database import get_qdrant_client
+from .config import COLLECTION_NAME, VECTOR_SIZE
+from .database import get_qdrant_client
 
 
 def validate_uuid(value, field_name):

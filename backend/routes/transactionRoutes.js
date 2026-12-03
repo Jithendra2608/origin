@@ -119,14 +119,15 @@ router.post("/upload", upload.single("statement"), async (req, res) => {
             invalidTransactions: invalidTransactions
         });
 
-    } catch (error) {
-        console.error("Upload error:", error);
+} catch (error) {
+    console.error("Fetch transactions error:", error);
+    console.error("Error message:", error.message);
+    console.error("Error stack:", error.stack);
 
-        return res.status(500).json({
-            error: error.message || "Failed to process statement"
-        });
-
-    } finally {
+    return res.status(500).json({
+        error: "Failed to fetch transactions"
+    });
+} finally {
         if (filePath) {
             fs.unlink(filePath, () => {});
         }
@@ -145,6 +146,7 @@ router.get("/:accountId", async (req, res) => {
             },
             select: {
                 id: true,
+                userId: true,
                 bankName: true
             }
         });

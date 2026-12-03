@@ -142,7 +142,8 @@ function InvestigationFeed({ accountId }) {
       const payload = buildAgentPayloadFromTransactions(
         accountId,
         transactions,
-        summaryRes?.summary
+        summaryRes?.summary,
+        txRes?.account?.userId
       );
       const liveData = await runAgentInvestigation(payload);
       const savedStatuses = loadSavedStatuses();
