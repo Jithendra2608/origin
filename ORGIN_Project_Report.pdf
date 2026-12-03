@@ -1,0 +1,261 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+2 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+3 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Courier >>
+endobj
+4 0 obj
+<< /Type /Pages /Kids [6 0 R 8 0 R 10 0 R] /Count 3 >>
+endobj
+5 0 obj
+<< /Length 6835 >>
+stream
+BT /F2 17 Tf 0.060 0.090 0.160 rg 48.00 744.00 Td (ORGIN - Agentic Personal Finance Investigator) Tj ET
+BT /F2 9.5 Tf 0.280 0.330 0.410 rg 48.00 726.00 Td (Project Report  |  Group: Maharshi  |  Domain: FinTech \(Financial Technology\)) Tj ET
+1.5 w 0.150 0.390 0.920 RG 48.00 718.00 m 564.00 718.00 l S
+BT /F2 12.5 Tf 0.110 0.300 0.850 rg 48.00 696.00 Td (1. Problem Statement) Tj ET
+BT /F1 9.8 Tf 0.120 0.160 0.230 rg 48.00 680.00 Td (Individuals frequently transact across multiple categories - food, shopping, transportation,) Tj ET
+BT /F1 9.8 Tf 0.120 0.160 0.230 rg 48.00 666.50 Td (entertainment, subscriptions, utilities, and education - yet struggle to understand where their money) Tj ET
+BT /F1 9.8 Tf 0.120 0.160 0.230 rg 48.00 653.00 Td (goes, why unexpected expenses occur, and what corrective actions to take. Conventional expense-tracking) Tj ET
+BT /F1 9.8 Tf 0.120 0.160 0.230 rg 48.00 639.50 Td (apps passively categorize transactions and display static summaries; they do not investigate root) Tj ET
+BT /F1 9.8 Tf 0.120 0.160 0.230 rg 48.00 626.00 Td (causes behind spending spikes, detect stealth subscription price hikes, simulate realistic saving) Tj ET
+BT /F1 9.8 Tf 0.120 0.160 0.230 rg 48.00 612.50 Td (plans, or adapt recommendations over time.) Tj ET
+BT /F1 9.8 Tf 0.120 0.160 0.230 rg 48.00 595.00 Td (ORGIN \(Agentic Personal Finance Investigator\) solves this by transforming personal expense tracking) Tj ET
+BT /F1 9.8 Tf 0.120 0.160 0.230 rg 48.00 581.50 Td (into an autonomous, explainable investigation workflow. Given uploaded bank statements \(.csv,) Tj ET
+BT /F1 9.8 Tf 0.120 0.160 0.230 rg 48.00 568.00 Td (.xlsx/.xls, .pdf\) and user budgets, ORGIN ingests and deduplicates transactions, detects anomalies and) Tj ET
+BT /F1 9.8 Tf 0.120 0.160 0.230 rg 48.00 554.50 Td (recurring charges, investigates why flagged expenses occurred using historical context, simulates and) Tj ET
+BT /F1 9.8 Tf 0.120 0.160 0.230 rg 48.00 541.00 Td (selects a practical saving strategy, and continuously monitors new transactions to adapt) Tj ET
+BT /F1 9.8 Tf 0.120 0.160 0.230 rg 48.00 527.50 Td (recommendations with minimal human intervention.) Tj ET
+BT /F2 12.5 Tf 0.110 0.300 0.850 rg 48.00 504.00 Td (2. System Architecture & Workflow) Tj ET
+BT /F1 9.8 Tf 0.120 0.160 0.230 rg 48.00 488.00 Td (ORGIN is implemented as a modular 4-part architecture connecting a React dashboard, a) Tj ET
+BT /F1 9.8 Tf 0.120 0.160 0.230 rg 48.00 474.50 Td (Node.js/PostgreSQL ingestion backend, a Python analytics engine, and a FastAPI + LangGraph multi-agent) Tj ET
+BT /F1 9.8 Tf 0.120 0.160 0.230 rg 48.00 461.00 Td (reasoning engine:) Tj ET
+0.970 0.980 0.990 rg 0.7 w 0.800 0.840 0.880 RG 48.00 338.50 516.00 111.00 re B
+BT /F3 7.8 Tf 0.120 0.160 0.230 rg 56.00 437.50 Td ([User Browser] --> [Frontend: React 19 + Vite \(finance-dashboard :5173\)]) Tj ET
+BT /F3 7.8 Tf 0.120 0.160 0.230 rg 56.00 426.50 Td (                     |-- /api/transactions/* --> [Backend: Express 5 + Prisma 7 \(:3000\)] <--> [PostgreSQL]) Tj ET
+BT /F3 7.8 Tf 0.120 0.160 0.230 rg 56.00 415.50 Td (                     |-- /api/agent/*        --> [Agent Engine: FastAPI + LangGraph \(:8000\)]) Tj ET
+BT /F3 7.8 Tf 0.120 0.160 0.230 rg 56.00 404.50 Td (                                                      ^) Tj ET
+BT /F3 7.8 Tf 0.120 0.160 0.230 rg 56.00 393.50 Td ( [Analytics Engine: Python \(categorizer, anomaly,    |) Tj ET
+BT /F3 7.8 Tf 0.120 0.160 0.230 rg 56.00 382.50 Td (  recurring & budget rules\)] -------------------------+) Tj ET
+BT /F3 7.8 Tf 0.120 0.160 0.230 rg 56.00 371.50 Td () Tj ET
+BT /F3 7.8 Tf 0.120 0.160 0.230 rg 56.00 360.50 Td ( LangGraph Pipeline: [1. Investigation Agent] --> [2. Planning & Simulation Agent]) Tj ET
+BT /F3 7.8 Tf 0.120 0.160 0.230 rg 56.00 349.50 Td (                          --> \(if new_incoming_transactions\) [3. Monitoring & Adaptation Agent]) Tj ET
+BT /F2 9.5 Tf 0.060 0.090 0.160 rg 56.00 326.50 Td (- Data Ingestion \(backend/\): ) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 193.75 326.50 Td (Users upload CSV, Excel, or PDF bank statements via POST) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 313.50 Td (/api/transactions/upload. Files are parsed, normalized, validated, deduplicated via SHA-256) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 300.50 Td (fingerprints, and stored in PostgreSQL \(User, Account, Category, Transaction, Budget,) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 287.50 Td (InvestigationReport, AuditLog\).) Tj ET
+BT /F2 9.5 Tf 0.060 0.090 0.160 rg 56.00 271.50 Td (- Transaction Analytics \(analytics_engine/\): ) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 269.75 271.50 Td (Categorizes merchants, detects large-transaction spikes,) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 258.50 Td (duplicates, and category surges, identifies weekly/monthly recurring payments and price hikes, and) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 245.50 Td (computes budget utilization.) Tj ET
+BT /F2 9.5 Tf 0.060 0.090 0.160 rg 56.00 229.50 Td (- Agentic Investigation, Planning & Monitoring \(orgin_agent_engine/\): ) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 388.50 229.50 Td (A 3-node LangGraph workflow) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 216.50 Td (\(orchestrator.py\) invokes Gemini models with structured Pydantic outputs \(InvestigationReport ->) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 203.50 Td (FinancialPlan -> conditional MonitoringReport\).) Tj ET
+BT /F2 9.5 Tf 0.060 0.090 0.160 rg 56.00 187.50 Td (- Interactive Dashboard \(finance-dashboard/\): ) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 274.50 187.50 Td (Displays KPIs, monthly Income vs. Expenses bar charts,) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 174.50 Td (category Expense Distribution pie charts, Top Merchants, Recent Transactions, Budget Tracker, AI) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 161.50 Td (Recommendations, and an interactive Investigation Feed \(Pending / Reviewed / Dismissed\).) Tj ET
+BT /F2 12.5 Tf 0.110 0.300 0.850 rg 48.00 139.50 Td (3. Team Contributions \(Group: Maharshi - 25% Equal Split\)) Tj ET
+0.910 0.940 1.000 rg 0.6 w 0.800 0.840 0.880 RG 48.00 108.50 65.00 19.00 re B
+BT /F2 8.5 Tf 0.120 0.230 0.540 rg 53.00 116.50 Td (Member) Tj ET
+0.910 0.940 1.000 rg 0.6 w 0.800 0.840 0.880 RG 113.00 108.50 115.00 19.00 re B
+BT /F2 8.5 Tf 0.120 0.230 0.540 rg 118.00 116.50 Td (GitHub / Author) Tj ET
+0.910 0.940 1.000 rg 0.6 w 0.800 0.840 0.880 RG 228.00 108.50 125.00 19.00 re B
+BT /F2 8.5 Tf 0.120 0.230 0.540 rg 233.00 116.50 Td (Assigned Module) Tj ET
+0.910 0.940 1.000 rg 0.6 w 0.800 0.840 0.880 RG 353.00 108.50 211.00 19.00 re B
+BT /F2 8.5 Tf 0.120 0.230 0.540 rg 358.00 116.50 Td (Key Contributions & Deliverables) Tj ET
+BT /F1 8 Tf 0.45 0.50 0.58 rg 48.00 24.00 Td (ORGIN - Project Report \(Group: Maharshi\)   |   Page 1 of 3) Tj ET
+endstream
+endobj
+6 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 5 0 R >>
+endobj
+7 0 obj
+<< /Length 9649 >>
+stream
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 48.00 685.00 65.00 63.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 53.00 737.00 Td (Member 1) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 113.00 685.00 115.00 63.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 118.00 737.00 Td (Pranav \(pranavvv1777\)) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 228.00 685.00 125.00 63.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 233.00 737.00 Td (Transaction Processing &) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 233.00 726.00 Td (Database \(backend/\)) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 353.00 685.00 211.00 63.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 737.00 Td (Express 5 server, Prisma 7 PostgreSQL schema &) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 726.00 Td (migrations, CSV/Excel/PDF parsers,) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 715.00 Td (normalization, validation, SHA-256) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 704.00 Td (deduplication, and transaction) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 693.00 Td (CRUD/filter/summary REST APIs.) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 48.00 633.00 65.00 52.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 53.00 674.00 Td (Member 2) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 113.00 633.00 115.00 52.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 118.00 674.00 Td (Kandepalli Sathwik) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 118.00 663.00 Td (\(sathwik-ace-69\)) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 228.00 633.00 125.00 52.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 233.00 674.00 Td (Transaction Categorization) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 233.00 663.00 Td (& Analysis) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 233.00 652.00 Td (\(analytics_engine/\)) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 353.00 633.00 211.00 52.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 674.00 Td (Rule-based merchant categorizer, large-) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 663.00 Td (transaction/duplicate/category-spike detector,) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 652.00 Td (weekly/monthly recurring payment & price-hike) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 641.00 Td (detector, and budget analyzer.) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 48.00 570.00 65.00 63.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 53.00 622.00 Td (Member 3) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 113.00 570.00 115.00 63.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 118.00 622.00 Td (Jithendra / Jitendra) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 118.00 611.00 Td (Sangu \(Jithendra2608\)) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 228.00 570.00 125.00 63.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 233.00 622.00 Td (Agentic AI & Financial) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 233.00 611.00 Td (Planning) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 233.00 600.00 Td (\(orgin_agent_engine/\)) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 353.00 570.00 211.00 63.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 622.00 Td (LangGraph 3-agent orchestrator, Investigation,) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 611.00 Td (Planning, and Monitoring agents, Pydantic) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 600.00 Td (structured schemas, 10-model Gemini auto-) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 589.00 Td (fallback, and FastAPI endpoints \(/health,) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 578.00 Td (/api/agent/demo, /api/agent/investigate\).) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 48.00 507.00 65.00 63.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 53.00 559.00 Td (Member 4) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 113.00 507.00 115.00 63.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 118.00 559.00 Td (Santhosh Chevuri) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 118.00 548.00 Td (\(SanthoshChevuri-444\)) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 228.00 507.00 125.00 63.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 233.00 559.00 Td (Frontend & System) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 233.00 548.00 Td (Integration \(finance-) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 233.00 537.00 Td (dashboard/\)) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 353.00 507.00 211.00 63.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 559.00 Td (React 19 + Tailwind + Recharts + Motion UI) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 548.00 Td (\(Dashboard, Upload Statements, Investigation) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 537.00 Td (Feed\), Vite API proxy, API & analytics client,) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 526.00 Td (Account ID state management, and full) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 358.00 515.00 Td (frontend-backend-agent integration.) Tj ET
+BT /F2 12.5 Tf 0.110 0.300 0.850 rg 48.00 489.00 Td (4. Guardrails, Edge Cases & Failure Handling) Tj ET
+BT /F2 9.5 Tf 0.060 0.090 0.160 rg 56.00 473.00 Td (- File Upload & Parsing Guardrails \(backend/\): ) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 279.25 473.00 Td (multer enforces a 5 MB file-size cap and restricts) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 460.00 Td (uploads to .csv, .xlsx, .xls, and .pdf. Missing accountId returns 400, missing accounts return 404, and) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 447.00 Td (temporary files are always removed in a finally block \(fs.unlink\).) Tj ET
+BT /F2 9.5 Tf 0.060 0.090 0.160 rg 56.00 431.00 Td (- Data Integrity & Deduplication \(backend/\): ) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 269.75 431.00 Td (normalizeTransactions.js and validateTransactions.js) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 418.00 Td (isolate malformed dates, non-numeric/negative amounts, or empty descriptions into invalidTransactions) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 405.00 Td (without aborting valid rows. deduplicateTransactions.js computes a SHA-256 fingerprint backed by) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 392.00 Td (PostgreSQL @@unique\([accountId, fingerprint]\) \(P2002 handling\).) Tj ET
+BT /F2 9.5 Tf 0.060 0.090 0.160 rg 56.00 376.00 Td (- Analytics Edge-Case Guards \(analytics_engine/\): ) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 293.50 376.00 Td (Guards against division by zero \(average_amount == 0,) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 363.00 Td (limit > 0\), requires at least 2 historical records before classifying recurring intervals, enforces a) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 350.00 Td (20% amount-variation threshold, and assigns 'Other' \(confidence: 0.3\) for unrecognized merchants.) Tj ET
+BT /F2 9.5 Tf 0.060 0.090 0.160 rg 56.00 334.00 Td (- LLM & Agentic Guardrails \(orgin_agent_engine/\): ) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 293.50 334.00 Td (Enforces Pydantic schemas via) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 321.00 Td (.with_structured_output\(...\); cycles through 10 Gemini models across 2 retry rounds with a 25s timeout) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 308.00 Td (\(llm_config.py\); sets clarification_needed: true only when evidence is insufficient; skips Monitoring) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 295.00 Td (via should_monitor when no new transactions exist; and never assumes fraud or executes autonomous money) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 282.00 Td (transfers without user approval.) Tj ET
+BT /F2 9.5 Tf 0.060 0.090 0.160 rg 56.00 266.00 Td (- Frontend Resilience \(finance-dashboard/\): ) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 265.00 266.00 Td (Pre-validates file extensions in the browser, displays) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 253.00 Td (actionable error banners on failed requests, and falls back gracefully to sample data when backend or) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 240.00 Td (agent services are offline.) Tj ET
+BT /F2 12.5 Tf 0.110 0.300 0.850 rg 48.00 218.00 Td (5. Evaluation Results & Metrics) Tj ET
+BT /F2 10 Tf 0.060 0.090 0.160 rg 48.00 199.00 Td (End-to-End Agentic Pipeline Results \(mock_data.json -> final_agent_output.json\)) Tj ET
+BT /F2 9.5 Tf 0.060 0.090 0.160 rg 56.00 185.00 Td (- Expense Investigation Agent: ) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 203.25 185.00 Td (Investigated both flagged anomalies with High confidence - tx_901 \(Swiggy) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 172.00 Td (Rs.2,500 one-time spike vs. Rs.220/Rs.580/Rs.310 history\) and tx_902 \(Netflix India Rs.649 stealth) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 159.00 Td (recurring price hike vs. Rs.499 history\).) Tj ET
+BT /F2 9.5 Tf 0.060 0.090 0.160 rg 56.00 143.00 Td (- Financial Planning & Simulation Agent: ) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 250.75 143.00 Td (Flagged exact budget overruns \(Food: +Rs.1,850, Subscriptions:) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 130.00 Td (+Rs.499\) and simulated 3 strategies: Conservative \(Rs.1,200/mo, practicality 8/10\), Balanced) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 117.00 Td (Optimization \(Selected: Rs.1,850/mo, practicality 7/10\), and Aggressive Austerity \(Rs.3,500/mo,) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 104.00 Td (practicality 4/10\).) Tj ET
+BT /F2 9.5 Tf 0.060 0.090 0.160 rg 56.00 88.00 Td (- Monitoring & Adaptation Agent: ) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 212.75 88.00 Td (Evaluated 4 incoming transactions \(Swiggy Rs.240, Zomato Rs.290,) Tj ET
+BT /F1 8 Tf 0.45 0.50 0.58 rg 48.00 24.00 Td (ORGIN - Project Report \(Group: Maharshi\)   |   Page 2 of 3) Tj ET
+endstream
+endobj
+8 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 7 0 R >>
+endobj
+9 0 obj
+<< /Length 5197 >>
+stream
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 744.00 Td (Netflix India -Rs.150, Myntra Rs.1,800\), classified compliance as Partially Compliant, estimated) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 731.00 Td (Rs.1,400 actual savings, and output Revise Strategy \(adding a Rs.1,000/week Shopping cap\).) Tj ET
+0.910 0.940 1.000 rg 0.6 w 0.800 0.840 0.880 RG 48.00 700.00 175.00 19.00 re B
+BT /F2 8.5 Tf 0.120 0.230 0.540 rg 53.00 708.00 Td (Evaluation Dimension) Tj ET
+0.910 0.940 1.000 rg 0.6 w 0.800 0.840 0.880 RG 223.00 700.00 341.00 19.00 re B
+BT /F2 8.5 Tf 0.120 0.230 0.540 rg 228.00 708.00 Td (Observed Result) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 48.00 670.00 175.00 30.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 53.00 689.00 Td (Anomaly Investigation Coverage) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 223.00 670.00 341.00 30.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 228.00 689.00 Td (2 / 2 flagged anomalies explained with exact historical dates & amounts) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 228.00 678.00 Td (\(100% High confidence\)) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 48.00 651.00 175.00 19.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 53.00 659.00 Td (Budget Overrun Detection) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 223.00 651.00 341.00 19.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 228.00 659.00 Td (2 / 2 over-budget categories flagged with exact INR overrun amounts) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 48.00 621.00 175.00 30.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 53.00 640.00 Td (Strategy Simulation Diversity) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 223.00 621.00 341.00 30.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 228.00 640.00 Td (3 distinct scenarios simulated per run \(Practicality 4-8/10; savings) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 228.00 629.00 Td (Rs.1,200-Rs.3,500/mo\)) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 48.00 591.00 175.00 30.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 53.00 610.00 Td (Monitoring & Adaptation Accuracy) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 223.00 591.00 341.00 30.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 228.00 610.00 Td (4 / 4 incoming transactions evaluated; detected Shopping spike and triggered) Tj ET
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 228.00 599.00 Td (Revise Strategy) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 48.00 572.00 175.00 19.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 53.00 580.00 Td (Routine Human Interventions) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 223.00 572.00 341.00 19.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 228.00 580.00 Td (0 interventions required across Investigation -> Planning -> Monitoring) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 48.00 553.00 175.00 19.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 53.00 561.00 Td (Frontend Build & Static Quality) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 223.00 553.00 341.00 19.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 228.00 561.00 Td (eslint . \(0 errors\); vite build \(160 ms, 825 modules transformed\)) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 48.00 534.00 175.00 19.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 53.00 542.00 Td (Agent API Availability) Tj ET
+1.000 1.000 1.000 rg 0.6 w 0.800 0.840 0.880 RG 223.00 534.00 341.00 19.00 re B
+BT /F1 8.5 Tf 0.120 0.160 0.230 rg 228.00 542.00 Td (GET /health and GET /api/agent/demo verified returning HTTP 200 OK) Tj ET
+BT /F2 12.5 Tf 0.110 0.300 0.850 rg 48.00 516.00 Td (6. Test Set Coverage) Tj ET
+BT /F2 9.5 Tf 0.060 0.090 0.160 rg 56.00 500.00 Td (- Benchmark Dataset \(orgin_agent_engine/mock_data.json\): ) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 326.75 500.00 Td (Models user usr_101 \(Rs.45,000 monthly income\)) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 487.00 Td (across 3 budget categories \(Food, Subscriptions, Shopping - covering both exceeded and within-limit) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 474.00 Td (budgets\), 2 flagged anomalies \(one-time food spike + recurring subscription price hike\), 5 historical) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 461.00 Td (baseline records, and 4 incoming monitoring transactions including a negative refund/downgrade \(-Rs.150\)) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 448.00 Td (and a cross-category spike \(Myntra Rs.1,800\).) Tj ET
+BT /F2 9.5 Tf 0.060 0.090 0.160 rg 56.00 432.00 Td (- Ingestion & Edge-Case Scenarios Covered: ) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 260.25 432.00 Td (Multi-format parsing \(.csv, .xlsx/.xls, .pdf\), mixed date) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 419.00 Td (formats \(DD-MM-YYYY, YYYY-MM-DD, Excel serial dates\), invalid calendar dates, comma-formatted amounts,) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 406.00 Td (missing descriptions, intra-file & database duplicate fingerprints, oversized/unsupported files, missing) Tj ET
+BT /F1 9.5 Tf 0.120 0.160 0.230 rg 64.00 393.00 Td (accountId \(400/404\), and offline-service UI fallback.) Tj ET
+BT /F1 8 Tf 0.45 0.50 0.58 rg 48.00 24.00 Td (ORGIN - Project Report \(Group: Maharshi\)   |   Page 3 of 3) Tj ET
+endstream
+endobj
+10 0 obj
+<< /Type /Page /Parent 4 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 1 0 R /F2 2 0 R /F3 3 0 R >> >> /Contents 9 0 R >>
+endobj
+11 0 obj
+<< /Type /Catalog /Pages 4 0 R >>
+endobj
+xref
+0 12
+0000000000 65535 f 
+0000000009 00000 n 
+0000000079 00000 n 
+0000000154 00000 n 
+0000000222 00000 n 
+0000000292 00000 n 
+0000007179 00000 n 
+0000007325 00000 n 
+0000017026 00000 n 
+0000017172 00000 n 
+0000022421 00000 n 
+0000022568 00000 n 
+trailer
+<< /Size 12 /Root 11 0 R >>
+startxref
+22618
+%%EOF
