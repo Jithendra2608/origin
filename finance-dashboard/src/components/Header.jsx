@@ -1,10 +1,54 @@
-
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { BellIcon, SearchIcon } from "./Icons.jsx";
+import { fetchAgentDemo, getUserSettings } from "../services/api.js";
 
-function Header({ activePage, accountId, onAccountIdChange }) {
+function Header({ activePage, accountId, onAccountIdChange, onNavigate }) {
   const [draftAccountId, setDraftAccountId] = useState(accountId || "");
   const [isEditingAccount, setIsEditingAccount] = useState(false);
+
+  const [showNotifications, setShowNotifications] = useState(false);
+  const [showProfileMenu, setShowProfileMenu] = useState(false);
+  const [notifications, setNotifications] = useState([]);
+
+  const userSettings = getUserSettings();
+  const displayName = (userSettings.displayName || "Santhosh").trim();
+  const avatarLetter = displayName.charAt(0).toUpperCase() || "S";
+
+  useEffect(() => {
+    let active = true;
+    fetchAgentDemo()
+      .then((data) => {
+        if (!active) return;
+        const items = [];
+        const warnings = data?.financial_plan?.budget_overrun_warnings || [];
+        warnings.forEach((w, idx) => {
+          items.push({ id: `warn-${idx}`, type: "Budget", text: w });
+        });
+        const findings = data?.investigation_report?.findings || [];
+        findings.forEach((f) => {
+          items.push({
+            id: `find-${f.transaction_id}`,
+            type: "Investigation",
+            text: `${f.merchant} (₹${Number(f.amount || 0).toLocaleString("en-IN")}): ${f.possible_explanation}`,
+          });
+        });
+        setNotifications(items);
+      })
+      .catch(() => {
+        if (!active) return;
+        setNotifications([
+          {
+            id: "offline-1",
+            type: "System",
+            text: "Connect Agent Engine (:8000) to receive live AI investigation & budget alerts.",
+          },
+        ]);
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [activePage]);
 
   const pageDetails = {
     Dashboard: {
@@ -15,9 +59,21 @@ function Header({ activePage, accountId, onAccountIdChange }) {
       title: "Upload Statements",
       subtitle: "Import your financial data for analysis",
     },
+    "Spending Analytics": {
+      title: "Spending Analytics",
+      subtitle: "Filter transactions and explore category spending",
+    },
     "Investigation Feed": {
       title: "Investigation Center",
       subtitle: "Explore unusual financial activity and evidence",
+    },
+    "Budget Tracker": {
+      title: "Budget Tracker",
+      subtitle: "Manage category spending limits and overrun alerts",
+    },
+    Settings: {
+      title: "Workspace Settings",
+      subtitle: "Configure your profile, Account ID, and connections",
     },
   };
 
@@ -30,7 +86,7 @@ function Header({ activePage, accountId, onAccountIdChange }) {
   };
 
   return (
-    <header className="relative z-10 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 bg-[#0B1930] px-6 py-5 sm:px-8">
+    <header className="relative z-30 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 bg-[#0B1930] px-6 py-5 sm:px-8">
       <div>
         <h2 className="text-xl font-bold text-white">
           {currentPage.title}
@@ -40,7 +96,7 @@ function Header({ activePage, accountId, onAccountIdChange }) {
         </p>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3">
+      <div className="relative flex flex-wrap items-center gap-3">
         {isEditingAccount ? (
           <form onSubmit={saveAccountId} className="flex items-center gap-2">
             <input
@@ -86,17 +142,117 @@ function Header({ activePage, accountId, onAccountIdChange }) {
           </button>
         )}
 
-        <button
-          type="button"
-          aria-label="Notifications"
-          className="relative rounded-xl border border-white/10 bg-white/5 p-2.5 text-slate-300 transition hover:border-sky-400/40 hover:text-sky-300"
-        >
-          <BellIcon className="h-5 w-5" />
-          <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-sky-400" />
-        </button>
+        {/* Notifications Bell */}
+        <div className="relative">
+          <button
+            type="button"
+            aria-label="Notifications"
+            onClick={() => {
+              setShowNotifications((prev) => !prev);
+              setShowProfileMenu(false);
+            }}
+            className="relative rounded-xl border border-white/10 bg-white/5 p-2.5 text-slate-300 transition hover:border-sky-400/40 hover:text-sky-300"
+          >
+            <BellIcon className="h-5 w-5" />
+            {notifications.length > 0 && (
+              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-sky-400" />
+            )}
+          </button>
 
-        <div className="flex h-10 w-10 items-center justify-center rounded-full border border-sky-400/30 bg-blue-500/20 font-bold text-sky-300">
-          S
+          {showNotifications && (
+            <div className="absolute right-0 mt-2 w-80 rounded-2xl border border-white/15 bg-[#0B1930] p-4 shadow-2xl shadow-black/50">
+              <div className="flex items-center justify-between border-b border-white/10 pb-2.5">
+                <p className="text-xs font-semibold uppercase tracking-wider text-sky-400">
+                  Notifications ({notifications.length})
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setShowNotifications(false)}
+                  className="text-xs text-slate-400 hover:text-white"
+                >
+                  Close
+                </button>
+              </div>
+              <div className="mt-3 max-h-64 space-y-2.5 overflow-y-auto pr-1">
+                {notifications.map((n) => (
+                  <div
+                    key={n.id}
+                    className="rounded-xl border border-white/10 bg-[#080F20]/80 p-3 text-xs leading-5 text-slate-300"
+                  >
+                    <span className="font-semibold text-sky-300">
+                      [{n.type}]{" "}
+                    </span>
+                    {n.text}
+                  </div>
+                ))}
+              </div>
+              {onNavigate && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowNotifications(false);
+                    onNavigate("Investigation Feed");
+                  }}
+                  className="mt-3 w-full rounded-xl bg-blue-600 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
+                >
+                  Open Investigation Feed →
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Profile Avatar */}
+        <div className="relative">
+          <button
+            type="button"
+            aria-label="Profile menu"
+            onClick={() => {
+              setShowProfileMenu((prev) => !prev);
+              setShowNotifications(false);
+            }}
+            className="flex h-10 w-10 items-center justify-center rounded-full border border-sky-400/30 bg-blue-500/20 font-bold text-sky-300 transition hover:border-sky-400 hover:bg-blue-500/30"
+          >
+            {avatarLetter}
+          </button>
+
+          {showProfileMenu && (
+            <div className="absolute right-0 mt-2 w-60 rounded-2xl border border-white/15 bg-[#0B1930] p-4 shadow-2xl shadow-black/50">
+              <p className="text-sm font-semibold text-white">{displayName}</p>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Currency: {userSettings.currency || "INR"}
+              </p>
+              <p className="mt-1 truncate text-[11px] text-slate-500">
+                {accountId ? `Account: ${accountId}` : "No Account ID set"}
+              </p>
+              <div className="mt-3 space-y-1.5 border-t border-white/10 pt-3">
+                {onNavigate && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        onNavigate("Budget Tracker");
+                      }}
+                      className="w-full rounded-lg px-3 py-2 text-left text-xs text-slate-300 transition hover:bg-white/5 hover:text-white"
+                    >
+                      Budget Tracker
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowProfileMenu(false);
+                        onNavigate("Settings");
+                      }}
+                      className="w-full rounded-lg px-3 py-2 text-left text-xs text-slate-300 transition hover:bg-white/5 hover:text-white"
+                    >
+                      Workspace Settings
+                    </button>
+                  </>
+                )}
+              </div>
+            </div>
+          )}
         </div>
       </div>
     </header>
