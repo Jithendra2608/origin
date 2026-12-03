@@ -12,10 +12,10 @@ function Sidebar({ activePage, onNavigate }) {
   const menuItems = [
     { name: "Dashboard", icon: DashboardIcon, enabled: true },
     { name: "Upload Statements", icon: UploadIcon, enabled: true },
-    { name: "Spending Analytics", icon: AnalyticsIcon, enabled: false },
+    { name: "Spending Analytics", icon: AnalyticsIcon, enabled: true },
     { name: "Investigation Feed", icon: InvestigationIcon, enabled: true },
-    { name: "Budget Tracker", icon: BudgetIcon, enabled: false },
-    { name: "Settings", icon: SettingsIcon, enabled: false },
+    { name: "Budget Tracker", icon: BudgetIcon, enabled: true },
+    { name: "Settings", icon: SettingsIcon, enabled: true },
   ];
 
   return (

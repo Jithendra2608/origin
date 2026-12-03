@@ -76,6 +76,20 @@ export async function createTransaction(accountId, payload) {
   return parseJsonResponse(response);
 }
 
+export async function updateTransaction(accountId, transactionId, payload) {
+  const response = await fetch(
+    `${BACKEND_BASE}/api/transactions/${encodeURIComponent(accountId)}/${encodeURIComponent(
+      transactionId
+    )}`,
+    {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    }
+  );
+  return parseJsonResponse(response);
+}
+
 export async function deleteTransaction(accountId, transactionId) {
   const response = await fetch(
     `${BACKEND_BASE}/api/transactions/${encodeURIComponent(accountId)}/${encodeURIComponent(
@@ -195,6 +209,68 @@ export const DEFAULT_CATEGORY_LIMITS = {
   Utilities: 8000,
 };
 
+const BUDGET_LIMITS_KEY = "orgin_budget_limits";
+const USER_SETTINGS_KEY = "orgin_user_settings";
+
+export const DEFAULT_USER_SETTINGS = {
+  displayName: "Santhosh",
+  currency: "INR",
+  monthlyIncome: 45000,
+};
+
+export function getBudgetLimits() {
+  try {
+    const raw = localStorage.getItem(BUDGET_LIMITS_KEY);
+    if (!raw) return { ...DEFAULT_CATEGORY_LIMITS };
+    const parsed = JSON.parse(raw);
+    return { ...DEFAULT_CATEGORY_LIMITS, ...parsed };
+  } catch {
+    return { ...DEFAULT_CATEGORY_LIMITS };
+  }
+}
+
+export function saveBudgetLimits(limits) {
+  try {
+    localStorage.setItem(BUDGET_LIMITS_KEY, JSON.stringify(limits));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function resetBudgetLimits() {
+  try {
+    localStorage.removeItem(BUDGET_LIMITS_KEY);
+  } catch {
+    // Ignore storage errors
+  }
+  return { ...DEFAULT_CATEGORY_LIMITS };
+}
+
+export function getUserSettings() {
+  try {
+    const raw = localStorage.getItem(USER_SETTINGS_KEY);
+    if (!raw) return { ...DEFAULT_USER_SETTINGS };
+    return { ...DEFAULT_USER_SETTINGS, ...JSON.parse(raw) };
+  } catch {
+    return { ...DEFAULT_USER_SETTINGS };
+  }
+}
+
+export function saveUserSettings(settings) {
+  try {
+    localStorage.setItem(USER_SETTINGS_KEY, JSON.stringify(settings));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export async function checkBackendHealth() {
+  const response = await fetch(`${BACKEND_BASE}/api/transactions/health-check-probe`).catch(
+    () => null
+  );
+  return response;
+}
+
 export function buildAgentPayloadFromTransactions(
   accountId,
   transactions = [],
@@ -217,8 +293,9 @@ export function buildAgentPayloadFromTransactions(
     merchantHistory.get(key).push(amount);
   });
 
+  const activeLimits = getBudgetLimits();
   const budgets = {};
-  Object.entries(DEFAULT_CATEGORY_LIMITS).forEach(([category, monthlyLimit]) => {
+  Object.entries(activeLimits).forEach(([category, monthlyLimit]) => {
     budgets[category] = {
       monthly_limit: monthlyLimit,
       weekly_limit: Math.round(monthlyLimit / 4),

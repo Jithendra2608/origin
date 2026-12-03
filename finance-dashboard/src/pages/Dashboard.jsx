@@ -15,7 +15,6 @@ import {
 } from "recharts";
 
 import {
-  DEFAULT_CATEGORY_LIMITS,
   buildAgentPayloadFromTransactions,
   buildCategoryDistribution,
   buildMonthlyChartData,
@@ -23,6 +22,7 @@ import {
   fetchAgentDemo,
   fetchTransactionSummary,
   fetchTransactions,
+  getBudgetLimits,
   runAgentInvestigation,
 } from "../services/api.js";
 
@@ -335,16 +335,20 @@ function Dashboard({ accountId, onNavigate }) {
   }, [agentData]);
 
   const budgets = useMemo(() => {
+    const activeLimits = getBudgetLimits();
     if (transactions.length > 0) {
       const dist = buildCategoryDistribution(transactions);
       const distMap = new Map(dist.map((item) => [item.name, item.value]));
-      return Object.entries(DEFAULT_CATEGORY_LIMITS).map(([name, limit]) => ({
+      return Object.entries(activeLimits).map(([name, limit]) => ({
         name,
         spent: distMap.get(name) || 0,
         limit,
       }));
     }
-    return fallbackBudgets;
+    return fallbackBudgets.map((b) => ({
+      ...b,
+      limit: activeLimits[b.name] ?? b.limit,
+    }));
   }, [transactions]);
 
   const recommendations = useMemo(() => {

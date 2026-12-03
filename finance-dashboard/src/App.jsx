@@ -6,7 +6,10 @@ import Header from "./components/Header.jsx";
 
 import Dashboard from "./pages/Dashboard.jsx";
 import UploadStatements from "./pages/UploadStatements.jsx";
+import SpendingAnalytics from "./pages/SpendingAnalytics.jsx";
 import InvestigationFeed from "./pages/InvestigationFeed.jsx";
+import BudgetTracker from "./pages/BudgetTracker.jsx";
+import Settings from "./pages/Settings.jsx";
 
 const ACCOUNT_STORAGE_KEY = "orgin_account_id";
 
@@ -58,6 +61,7 @@ function App() {
           activePage={activePage}
           accountId={accountId}
           onAccountIdChange={handleAccountIdChange}
+          onNavigate={setActivePage}
         />
 
         {activePage === "Dashboard" && (
@@ -78,10 +82,34 @@ function App() {
           />
         )}
 
+        {activePage === "Spending Analytics" && (
+          <SpendingAnalytics
+            key={`analytics-${dataRefreshKey}`}
+            accountId={accountId}
+            onDataChange={triggerDataRefresh}
+          />
+        )}
+
         {activePage === "Investigation Feed" && (
           <InvestigationFeed
             key={`investigations-${dataRefreshKey}`}
             accountId={accountId}
+          />
+        )}
+
+        {activePage === "Budget Tracker" && (
+          <BudgetTracker
+            key={`budgets-${dataRefreshKey}`}
+            accountId={accountId}
+          />
+        )}
+
+        {activePage === "Settings" && (
+          <Settings
+            key="settings"
+            accountId={accountId}
+            onAccountIdChange={handleAccountIdChange}
+            onSettingsChange={triggerDataRefresh}
           />
         )}
       </div>
