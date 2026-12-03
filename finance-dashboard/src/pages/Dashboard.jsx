@@ -17,31 +17,17 @@ import {
 import {
   buildAgentPayloadFromTransactions,
   buildCategoryDistribution,
+  buildLocalInsightsFromTransactions,
   buildMonthlyChartData,
   categorizeText,
-  fetchAgentDemo,
+  fetchBudgets,
   fetchTransactionSummary,
   fetchTransactions,
   getBudgetLimits,
   runAgentInvestigation,
+  saveBudgetLimits,
+  saveReport,
 } from "../services/api.js";
-
-const fallbackMonthlyData = [
-  { month: "Jan", income: 70000, expenses: 45000 },
-  { month: "Feb", income: 75000, expenses: 50000 },
-  { month: "Mar", income: 80000, expenses: 42000 },
-  { month: "Apr", income: 72000, expenses: 48000 },
-  { month: "May", income: 90000, expenses: 55000 },
-  { month: "Jun", income: 85000, expenses: 42500 },
-];
-
-const fallbackCategoryData = [
-  { name: "Food", value: 12000 },
-  { name: "Shopping", value: 10000 },
-  { name: "Transport", value: 6500 },
-  { name: "Utilities", value: 8000 },
-  { name: "Entertainment", value: 6000 },
-];
 
 const chartColors = [
   "#38BDF8",
@@ -51,76 +37,6 @@ const chartColors = [
   "#F472B6",
   "#A78BFA",
   "#34D399",
-];
-
-const fallbackInvestigations = [
-  {
-    id: "sample-1",
-    title: "Unusual shopping expense",
-    description: "A shopping transaction is higher than your usual spending.",
-    amount: 8500,
-    category: "Shopping",
-    confidence: "High",
-    severity: "High",
-    evidence: ["Sample shopping spike above baseline."],
-    action: "Review recent purchases and consider adjusting the category limit.",
-    isRecurring: false,
-  },
-  {
-    id: "sample-2",
-    title: "Repeated food transactions",
-    description: "Several food transactions occurred within a short period.",
-    amount: 2400,
-    category: "Food",
-    confidence: "Medium",
-    severity: "Medium",
-    evidence: ["Sample repeated food delivery orders."],
-    action: "Set a per-order food delivery cap.",
-    isRecurring: false,
-  },
-  {
-    id: "sample-3",
-    title: "Unexpected subscription",
-    description: "A recurring payment pattern was detected.",
-    amount: 999,
-    category: "Subscriptions",
-    confidence: "High",
-    severity: "Low",
-    evidence: ["Sample recurring monthly subscription."],
-    action: "Confirm that each recurring service is still useful.",
-    isRecurring: true,
-  },
-];
-
-const fallbackBudgets = [
-  { name: "Food", spent: 12000, limit: 15000 },
-  { name: "Shopping", spent: 10000, limit: 8000 },
-  { name: "Transportation", spent: 6500, limit: 9000 },
-  { name: "Entertainment", spent: 6000, limit: 7000 },
-];
-
-const fallbackRecommendations = [
-  {
-    number: "01",
-    title: "Review shopping expenses",
-    description:
-      "Your shopping expenses are above the example budget. Review recent purchases and consider adjusting the category limit.",
-    impact: "Potential saving: ₹2,000",
-  },
-  {
-    number: "02",
-    title: "Monitor food spending",
-    description:
-      "Food expenses are one of your larger spending categories. Tracking smaller purchases may help identify patterns.",
-    impact: "Potential saving: ₹1,000",
-  },
-  {
-    number: "03",
-    title: "Review recurring payments",
-    description:
-      "Check recurring subscriptions and confirm that each service is still useful to you.",
-    impact: "Potential saving: ₹999",
-  },
 ];
 
 const sections = [
@@ -166,7 +82,7 @@ function StatCard({ label, value, change, icon, accent }) {
   );
 }
 
-function Dashboard({ accountId, onNavigate }) {
+function Dashboard({ authUser, accountId, onNavigate }) {
   const [selectedPeriod, setSelectedPeriod] = useState("6 months");
   const [selectedInvestigation, setSelectedInvestigation] = useState(null);
   const [showAllRecommendations, setShowAllRecommendations] = useState(false);
@@ -177,51 +93,70 @@ function Dashboard({ accountId, onNavigate }) {
 
   const [backendStatus, setBackendStatus] = useState("idle");
   const [backendError, setBackendError] = useState("");
-  const [agentStatus, setAgentStatus] = useState("loading");
+  const [agentStatus, setAgentStatus] = useState("idle");
   const [agentError, setAgentError] = useState("");
   const [isRunningLiveAgent, setIsRunningLiveAgent] = useState(false);
 
   const [activeSection, setActiveSection] = useState("overview");
 
   const loadDashboardData = useCallback(async () => {
-    // 1. Load Agent output (demo endpoint on mount)
-    setAgentStatus("loading");
-    setAgentError("");
-    try {
-      const demo = await fetchAgentDemo();
-      setAgentData(demo);
-      setAgentStatus("connected");
-    } catch (err) {
-      setAgentStatus("offline");
-      setAgentError(err?.message || "Agent engine unavailable");
-    }
-
-    // 2. Load Backend transactions & summary if accountId is configured
     if (!accountId) {
       setSummaryData(null);
       setTransactions([]);
+      setAgentData(null);
       setBackendStatus("no-account");
+      setAgentStatus("idle");
       setBackendError("");
+      setAgentError("");
       return;
     }
 
     setBackendStatus("loading");
     setBackendError("");
+    setAgentError("");
+
     try {
+      if (authUser?.id) {
+        fetchBudgets(authUser.id)
+          .then((bRes) => {
+            if (bRes?.limits && Object.keys(bRes.limits).length > 0) {
+              saveBudgetLimits(bRes.limits);
+            }
+          })
+          .catch(() => {});
+      }
+
       const [summaryRes, txRes] = await Promise.all([
         fetchTransactionSummary(accountId),
         fetchTransactions(accountId),
       ]);
+      const txList = txRes?.transactions || [];
       setSummaryData(summaryRes);
-      setTransactions(txRes?.transactions || []);
+      setTransactions(txList);
       setBackendStatus("connected");
+
+      if (txList.length > 0) {
+        // Immediately compute real insights from uploaded bank statement
+        const calculated = buildLocalInsightsFromTransactions(
+          accountId,
+          txList,
+          summaryRes?.summary
+        );
+        setAgentData(calculated);
+        setAgentStatus("calculated");
+      } else {
+        setAgentData(null);
+        setAgentStatus("empty");
+      }
     } catch (err) {
       setSummaryData(null);
       setTransactions([]);
+      setAgentData(null);
       setBackendStatus("error");
+      setAgentStatus("idle");
       setBackendError(err?.message || "Could not connect to backend");
     }
-  }, [accountId]);
+  }, [accountId, authUser?.id]);
 
   useEffect(() => {
     loadDashboardData();
@@ -241,6 +176,13 @@ function Dashboard({ accountId, onNavigate }) {
       const liveResult = await runAgentInvestigation(payload);
       setAgentData(liveResult);
       setAgentStatus("live");
+      if (authUser?.id) {
+        saveReport(
+          authUser.id,
+          `AI Investigation (${summaryData?.account?.bankName || "Account"})`,
+          liveResult
+        ).catch(() => {});
+      }
     } catch (err) {
       setAgentError(err?.message || "Live agent investigation failed");
     } finally {
@@ -284,35 +226,34 @@ function Dashboard({ accountId, onNavigate }) {
     });
   };
 
-  // Derived metrics & charts
-  const hasBackendData = backendStatus === "connected" && summaryData?.summary;
+  const hasBackendData =
+    backendStatus === "connected" && Boolean(summaryData?.summary);
+  const hasTransactions = transactions.length > 0;
+
   const totalIncome = hasBackendData
     ? Number(summaryData.summary.totalReceived || 0)
-    : 85000;
+    : 0;
   const totalExpenses = hasBackendData
     ? Number(summaryData.summary.totalSpent || 0)
-    : 42500;
+    : 0;
   const remainingBalance = hasBackendData
     ? Number(summaryData.summary.netCashFlow || 0)
-    : 42500;
+    : 0;
   const projectedSavings =
-    agentData?.financial_plan?.selected_strategy?.projected_monthly_savings ??
-    (hasBackendData ? Math.max(0, remainingBalance) : 20000);
+    agentData?.financial_plan?.selected_strategy?.projected_monthly_savings ?? 0;
 
   const monthlyData = useMemo(() => {
     if (transactions.length > 0) {
-      const computed = buildMonthlyChartData(transactions, selectedPeriod);
-      if (computed.length > 0) return computed;
+      return buildMonthlyChartData(transactions, selectedPeriod);
     }
-    return fallbackMonthlyData;
+    return [];
   }, [transactions, selectedPeriod]);
 
   const categoryData = useMemo(() => {
     if (transactions.length > 0) {
-      const computed = buildCategoryDistribution(transactions);
-      if (computed.length > 0) return computed;
+      return buildCategoryDistribution(transactions);
     }
-    return fallbackCategoryData;
+    return [];
   }, [transactions]);
 
   const investigations = useMemo(() => {
@@ -320,7 +261,7 @@ function Dashboard({ accountId, onNavigate }) {
     if (Array.isArray(findings) && findings.length > 0) {
       return findings.map((f) => ({
         id: f.transaction_id,
-        title: `${f.merchant} — ${f.is_recurring ? "Recurring" : "Spike"}`,
+        title: `${f.merchant} — ${f.is_recurring ? "Recurring" : "Flagged"}`,
         description: f.possible_explanation,
         amount: f.amount,
         category: categorizeText(f.merchant),
@@ -331,23 +272,17 @@ function Dashboard({ accountId, onNavigate }) {
         isRecurring: f.is_recurring,
       }));
     }
-    return fallbackInvestigations;
+    return [];
   }, [agentData]);
 
   const budgets = useMemo(() => {
     const activeLimits = getBudgetLimits();
-    if (transactions.length > 0) {
-      const dist = buildCategoryDistribution(transactions);
-      const distMap = new Map(dist.map((item) => [item.name, item.value]));
-      return Object.entries(activeLimits).map(([name, limit]) => ({
-        name,
-        spent: distMap.get(name) || 0,
-        limit,
-      }));
-    }
-    return fallbackBudgets.map((b) => ({
-      ...b,
-      limit: activeLimits[b.name] ?? b.limit,
+    const dist = buildCategoryDistribution(transactions);
+    const distMap = new Map(dist.map((item) => [item.name, item.value]));
+    return Object.entries(activeLimits).map(([name, limit]) => ({
+      name,
+      spent: distMap.get(name) || 0,
+      limit,
     }));
   }, [transactions]);
 
@@ -396,7 +331,7 @@ function Dashboard({ accountId, onNavigate }) {
       });
     }
 
-    return items.length > 0 ? items : fallbackRecommendations;
+    return items;
   }, [agentData]);
 
   const displayedRecommendations = showAllRecommendations
@@ -427,28 +362,26 @@ function Dashboard({ accountId, onNavigate }) {
                 }`}
               >
                 {backendStatus === "connected"
-                  ? `Backend: ${summaryData?.account?.bankName || "Connected"} (${transactions.length} tx)`
+                  ? `Account: ${summaryData?.account?.bankName || "Connected"} (${transactions.length} tx)`
                   : backendStatus === "no-account"
-                    ? "Backend: Set Account ID"
+                    ? "No Account Selected"
                     : backendStatus === "loading"
-                      ? "Backend: Loading..."
-                      : "Backend: Sample Fallback"}
+                      ? "Loading..."
+                      : "Backend Offline"}
               </span>
-              <span
-                className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
-                  agentStatus === "connected" || agentStatus === "live"
-                    ? "border-sky-400/30 bg-sky-500/10 text-sky-300"
-                    : "border-amber-400/30 bg-amber-500/10 text-amber-300"
-                }`}
-              >
-                {agentStatus === "live"
-                  ? "Agent: Live Analysis"
-                  : agentStatus === "connected"
-                    ? "Agent: Connected"
-                    : agentStatus === "loading"
-                      ? "Agent: Loading..."
-                      : "Agent: Sample Fallback"}
-              </span>
+              {hasTransactions && (
+                <span
+                  className={`rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
+                    agentStatus === "live"
+                      ? "border-sky-400/30 bg-sky-500/10 text-sky-300"
+                      : "border-emerald-400/30 bg-emerald-500/10 text-emerald-300"
+                  }`}
+                >
+                  {agentStatus === "live"
+                    ? "AI Agent: Live Gemini"
+                    : "Calculated from Statement"}
+                </span>
+              )}
             </div>
           </div>
 
@@ -476,34 +409,53 @@ function Dashboard({ accountId, onNavigate }) {
 
       <div className="mx-auto max-w-[1500px] space-y-24 px-5 py-10 sm:px-8 lg:px-10">
 
-        {/* Connection status banner when needed */}
-        {(backendError || agentError || backendStatus === "no-account") && (
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-amber-400/20 bg-amber-500/5 px-5 py-4 text-xs text-amber-200">
+        {/* Onboarding / Empty State when no account or no statements uploaded yet */}
+        {(!accountId || !hasTransactions || backendError || agentError) && (
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-sky-400/25 bg-[#142B4D]/60 px-6 py-5 text-sm">
             <div>
-              {backendStatus === "no-account" && (
-                <p>
-                  No Account ID selected yet — showing sample transaction charts. Set your Account ID in the header or upload a statement to see live PostgreSQL data.
-                </p>
+              {!accountId && (
+                <>
+                  <p className="font-semibold text-white">
+                    Create an account or upload your bank statement to get started
+                  </p>
+                  <p className="mt-1 text-xs text-slate-300">
+                    Click &ldquo;Set / Create Account&rdquo; in the top header, or go to Upload Statements to create an account and import your CSV, Excel, or PDF statement.
+                  </p>
+                </>
               )}
-              {backendError && <p>Backend notice: {backendError}</p>}
-              {agentError && <p>Agent notice: {agentError}</p>}
+              {accountId && !hasTransactions && !backendError && (
+                <>
+                  <p className="font-semibold text-white">
+                    Account connected — upload a bank statement to see calculated insights
+                  </p>
+                  <p className="mt-1 text-xs text-slate-300">
+                    Your account currently has 0 transactions. Upload a statement to calculate income, expenses, charts, budgets, and unusual activity.
+                  </p>
+                </>
+              )}
+              {backendError && (
+                <p className="text-xs text-amber-200">Backend notice: {backendError}</p>
+              )}
+              {agentError && (
+                <p className="mt-1 text-xs text-amber-200">Agent notice: {agentError}</p>
+              )}
             </div>
             <div className="flex items-center gap-2">
               {onNavigate && (
                 <button
                   type="button"
                   onClick={() => onNavigate("Upload Statements")}
-                  className="rounded-lg bg-blue-600 px-3 py-1.5 font-semibold text-white hover:bg-blue-500"
+                  className="rounded-xl bg-blue-600 px-4 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
                 >
-                  Upload Statement
+                  Upload Bank Statement →
                 </button>
               )}
               <button
                 type="button"
                 onClick={loadDashboardData}
-                className="rounded-lg border border-white/15 px-3 py-1.5 font-semibold text-white hover:bg-white/10"
+                className="rounded-xl border border-white/15 px-3 py-2 text-xs font-semibold text-white hover:bg-white/10"
               >
-                Retry
+                Refresh
               </button>
             </div>
           </div>
@@ -534,23 +486,37 @@ function Dashboard({ accountId, onNavigate }) {
                 multi-agent AI insights together in one place.
               </p>
               <div className="mt-7 flex flex-wrap gap-3">
-                <button
-                  onClick={() => scrollToSection("investigations")}
-                  className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-500"
-                >
-                  Explore investigations →
-                </button>
-                {transactions.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={handleRunLiveAgent}
-                    disabled={isRunningLiveAgent}
-                    className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-6 py-3 text-sm font-semibold text-sky-300 transition hover:bg-sky-500/20 disabled:opacity-50"
-                  >
-                    {isRunningLiveAgent
-                      ? "Running AI Agents..."
-                      : "Run Live AI Investigation ✦"}
-                  </button>
+                {hasTransactions ? (
+                  <>
+                    <button
+                      onClick={() => scrollToSection("investigations")}
+                      className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-500"
+                    >
+                      Explore investigations →
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleRunLiveAgent}
+                      disabled={isRunningLiveAgent}
+                      className="rounded-xl border border-sky-400/30 bg-sky-500/10 px-6 py-3 text-sm font-semibold text-sky-300 transition hover:bg-sky-500/20 disabled:opacity-50"
+                    >
+                      {isRunningLiveAgent
+                        ? "Running AI Agents..."
+                        : "Run Live AI Investigation ✦"}
+                    </button>
+                  </>
+                ) : (
+                  onNavigate && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate("Upload Statements")}
+                      className="rounded-xl bg-blue-600 px-6 py-3 text-sm font-semibold text-white shadow-lg shadow-blue-600/20 transition hover:bg-blue-500"
+                    >
+                      {accountId
+                        ? "Upload Bank Statement →"
+                        : "Create Account / Upload Statement →"}
+                    </button>
+                  )
                 )}
               </div>
             </div>
@@ -567,9 +533,9 @@ function Dashboard({ accountId, onNavigate }) {
                 {money(remainingBalance)}
               </h3>
               <p className="relative mt-3 text-sm text-sky-300">
-                {hasBackendData
+                {hasTransactions
                   ? `${summaryData.summary.totalTransactions} transactions analyzed`
-                  : "Sample dashboard data"}
+                  : "Upload a bank statement to calculate"}
               </p>
               <div className="relative mt-8 h-2 overflow-hidden rounded-full bg-white/10">
                 <div
@@ -589,7 +555,7 @@ function Dashboard({ accountId, onNavigate }) {
               label="Total Income"
               value={money(totalIncome)}
               change={
-                hasBackendData ? "Total credits from backend" : "Example monthly income"
+                hasTransactions ? "Calculated from statements" : "No statements yet"
               }
               icon="↗"
               accent="text-emerald-400"
@@ -598,7 +564,7 @@ function Dashboard({ accountId, onNavigate }) {
               label="Total Expenses"
               value={money(totalExpenses)}
               change={
-                hasBackendData ? "Total debits from backend" : "Example monthly expenses"
+                hasTransactions ? "Calculated from statements" : "No statements yet"
               }
               icon="↘"
               accent="text-rose-400"
@@ -615,7 +581,7 @@ function Dashboard({ accountId, onNavigate }) {
               value={money(projectedSavings)}
               change={
                 agentData?.financial_plan?.selected_strategy?.strategy_name ||
-                "AI strategy target"
+                "Upload statement to project"
               }
               icon="✦"
               accent="text-amber-400"
@@ -631,166 +597,173 @@ function Dashboard({ accountId, onNavigate }) {
             description="Explore how your income and expenses change over time and understand where your money goes."
           />
 
-          <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
-            <p className="text-sm text-slate-400">Income vs expenses</p>
-            <select
-              value={selectedPeriod}
-              onChange={(event) => setSelectedPeriod(event.target.value)}
-              className="rounded-xl border border-white/10 bg-[#142B4D] px-4 py-2 text-sm text-white outline-none focus:border-sky-400"
-            >
-              <option>6 months</option>
-              <option>Monthly</option>
-              <option>Yearly</option>
-            </select>
-          </div>
-
-          <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
-            <div className="rounded-2xl border border-white/10 bg-[#142B4D]/50 p-5">
-              <h3 className="mb-6 font-semibold">Income and expenses</h3>
-              <div className="h-[320px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <BarChart data={monthlyData}>
-                    <CartesianGrid stroke="#ffffff12" vertical={false} />
-                    <XAxis
-                      dataKey="month"
-                      stroke="#94A3B8"
-                      tickLine={false}
-                      axisLine={false}
-                    />
-                    <YAxis
-                      stroke="#94A3B8"
-                      tickLine={false}
-                      axisLine={false}
-                      tickFormatter={(value) => `₹${Math.round(value / 1000)}k`}
-                    />
-                    <Tooltip
-                      contentStyle={{
-                        background: "#142B4D",
-                        border: "1px solid #334155",
-                        borderRadius: "12px",
-                        color: "#fff",
-                      }}
-                      formatter={(value) => money(value)}
-                    />
-                    <Legend />
-                    <Bar
-                      dataKey="income"
-                      name="Income"
-                      fill="#38BDF8"
-                      radius={[6, 6, 0, 0]}
-                    />
-                    <Bar
-                      dataKey="expenses"
-                      name="Expenses"
-                      fill="#2563EB"
-                      radius={[6, 6, 0, 0]}
-                    />
-                  </BarChart>
-                </ResponsiveContainer>
+          {hasTransactions ? (
+            <>
+              <div className="mb-6 flex flex-wrap items-center justify-between gap-4">
+                <p className="text-sm text-slate-400">Income vs expenses</p>
+                <select
+                  value={selectedPeriod}
+                  onChange={(event) => setSelectedPeriod(event.target.value)}
+                  className="rounded-xl border border-white/10 bg-[#142B4D] px-4 py-2 text-sm text-white outline-none focus:border-sky-400"
+                >
+                  <option>6 months</option>
+                  <option>Monthly</option>
+                  <option>Yearly</option>
+                </select>
               </div>
-            </div>
 
-            <div className="rounded-2xl border border-white/10 bg-[#142B4D]/50 p-5">
-              <h3 className="font-semibold">Expense distribution</h3>
-              <p className="mt-1 text-xs text-slate-400">
-                Spending by category
-              </p>
-              <div className="h-[320px]">
-                <ResponsiveContainer width="100%" height="100%">
-                  <PieChart>
-                    <Pie
-                      data={categoryData}
-                      dataKey="value"
-                      nameKey="name"
-                      cx="50%"
-                      cy="45%"
-                      innerRadius={65}
-                      outerRadius={105}
-                      paddingAngle={4}
-                    >
-                      {categoryData.map((entry, index) => (
-                        <Cell
-                          key={entry.name}
-                          fill={chartColors[index % chartColors.length]}
+              <div className="grid gap-6 xl:grid-cols-[1.5fr_1fr]">
+                <div className="rounded-2xl border border-white/10 bg-[#142B4D]/50 p-5">
+                  <h3 className="mb-6 font-semibold">Income and expenses</h3>
+                  <div className="h-[320px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <BarChart data={monthlyData}>
+                        <CartesianGrid stroke="#ffffff12" vertical={false} />
+                        <XAxis
+                          dataKey="month"
+                          stroke="#94A3B8"
+                          tickLine={false}
+                          axisLine={false}
                         />
-                      ))}
-                    </Pie>
-                    <Tooltip
-                      formatter={(value) => money(value)}
-                      contentStyle={{
-                        background: "#142B4D",
-                        border: "1px solid #334155",
-                        borderRadius: "12px",
-                        color: "#fff",
-                      }}
-                    />
-                    <Legend />
-                  </PieChart>
-                </ResponsiveContainer>
-              </div>
-            </div>
-          </div>
-
-          {/* Top Merchants & Recent Transactions when connected */}
-          {hasBackendData && (
-            <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_1.5fr]">
-              <div className="rounded-2xl border border-white/10 bg-[#142B4D]/50 p-5">
-                <h3 className="font-semibold">Top Merchants</h3>
-                <div className="mt-4 space-y-3">
-                  {(summaryData.topMerchants || []).length > 0 ? (
-                    summaryData.topMerchants.map((m) => (
-                      <div
-                        key={m.merchant}
-                        className="flex items-center justify-between rounded-xl border border-white/5 bg-[#080F20]/50 px-4 py-3 text-sm"
-                      >
-                        <span className="font-medium text-slate-200">
-                          {m.merchant}
-                        </span>
-                        <span className="font-semibold text-sky-300">
-                          {money(m.totalSpent)}
-                        </span>
-                      </div>
-                    ))
-                  ) : (
-                    <p className="text-xs text-slate-400">
-                      No merchant spend summary available yet.
-                    </p>
-                  )}
+                        <YAxis
+                          stroke="#94A3B8"
+                          tickLine={false}
+                          axisLine={false}
+                          tickFormatter={(value) => `₹${Math.round(value / 1000)}k`}
+                        />
+                        <Tooltip
+                          contentStyle={{
+                            background: "#142B4D",
+                            border: "1px solid #334155",
+                            borderRadius: "12px",
+                            color: "#fff",
+                          }}
+                          formatter={(value) => money(value)}
+                        />
+                        <Legend />
+                        <Bar
+                          dataKey="income"
+                          name="Income"
+                          fill="#38BDF8"
+                          radius={[6, 6, 0, 0]}
+                        />
+                        <Bar
+                          dataKey="expenses"
+                          name="Expenses"
+                          fill="#2563EB"
+                          radius={[6, 6, 0, 0]}
+                        />
+                      </BarChart>
+                    </ResponsiveContainer>
+                  </div>
                 </div>
-              </div>
 
-              <div className="rounded-2xl border border-white/10 bg-[#142B4D]/50 p-5">
-                <h3 className="font-semibold">Recent Transactions</h3>
-                <div className="mt-4 max-h-64 space-y-2 overflow-y-auto pr-1">
-                  {transactions.slice(0, 8).map((tx) => {
-                    const debit = Number(tx.debit || 0);
-                    const credit = Number(tx.credit || 0);
-                    return (
-                      <div
-                        key={tx.id}
-                        className="flex items-center justify-between gap-4 rounded-xl border border-white/5 bg-[#080F20]/50 px-4 py-3 text-sm"
-                      >
-                        <div className="min-w-0">
-                          <p className="truncate font-medium text-white">
-                            {tx.merchant || tx.description}
-                          </p>
-                          <p className="text-xs text-slate-400">
-                            {String(tx.date || "").slice(0, 10)} ·{" "}
-                            {categorizeText(`${tx.merchant || ""} ${tx.description || ""}`)}
-                          </p>
-                        </div>
-                        <span
-                          className={`shrink-0 font-semibold ${
-                            credit > 0 ? "text-emerald-400" : "text-rose-300"
-                          }`}
+                <div className="rounded-2xl border border-white/10 bg-[#142B4D]/50 p-5">
+                  <h3 className="font-semibold">Expense distribution</h3>
+                  <p className="mt-1 text-xs text-slate-400">
+                    Spending by category
+                  </p>
+                  <div className="h-[320px]">
+                    <ResponsiveContainer width="100%" height="100%">
+                      <PieChart>
+                        <Pie
+                          data={categoryData}
+                          dataKey="value"
+                          nameKey="name"
+                          cx="50%"
+                          cy="45%"
+                          innerRadius={65}
+                          outerRadius={105}
+                          paddingAngle={4}
                         >
-                          {credit > 0 ? `+${money(credit)}` : `-${money(debit)}`}
-                        </span>
-                      </div>
-                    );
-                  })}
+                          {categoryData.map((entry, index) => (
+                            <Cell
+                              key={entry.name}
+                              fill={chartColors[index % chartColors.length]}
+                            />
+                          ))}
+                        </Pie>
+                        <Tooltip
+                          formatter={(value) => money(value)}
+                          contentStyle={{
+                            background: "#142B4D",
+                            border: "1px solid #334155",
+                            borderRadius: "12px",
+                            color: "#fff",
+                          }}
+                        />
+                        <Legend />
+                      </PieChart>
+                    </ResponsiveContainer>
+                  </div>
                 </div>
               </div>
+
+              <div className="mt-6 grid gap-6 xl:grid-cols-[1fr_1.5fr]">
+                <div className="rounded-2xl border border-white/10 bg-[#142B4D]/50 p-5">
+                  <h3 className="font-semibold">Top Merchants</h3>
+                  <div className="mt-4 space-y-3">
+                    {(summaryData?.topMerchants || []).length > 0 ? (
+                      summaryData.topMerchants.map((m) => (
+                        <div
+                          key={m.merchant}
+                          className="flex items-center justify-between rounded-xl border border-white/5 bg-[#080F20]/50 px-4 py-3 text-sm"
+                        >
+                          <span className="font-medium text-slate-200">
+                            {m.merchant}
+                          </span>
+                          <span className="font-semibold text-sky-300">
+                            {money(m.totalSpent)}
+                          </span>
+                        </div>
+                      ))
+                    ) : (
+                      <p className="text-xs text-slate-400">
+                        No merchant spend summary available yet.
+                      </p>
+                    )}
+                  </div>
+                </div>
+
+                <div className="rounded-2xl border border-white/10 bg-[#142B4D]/50 p-5">
+                  <h3 className="font-semibold">Recent Transactions</h3>
+                  <div className="mt-4 max-h-64 space-y-2 overflow-y-auto pr-1">
+                    {transactions.slice(0, 8).map((tx) => {
+                      const debit = Number(tx.debit || 0);
+                      const credit = Number(tx.credit || 0);
+                      return (
+                        <div
+                          key={tx.id}
+                          className="flex items-center justify-between gap-4 rounded-xl border border-white/5 bg-[#080F20]/50 px-4 py-3 text-sm"
+                        >
+                          <div className="min-w-0">
+                            <p className="truncate font-medium text-white">
+                              {tx.merchant || tx.description}
+                            </p>
+                            <p className="text-xs text-slate-400">
+                              {String(tx.date || "").slice(0, 10)} ·{" "}
+                              {categorizeText(`${tx.merchant || ""} ${tx.description || ""}`)}
+                            </p>
+                          </div>
+                          <span
+                            className={`shrink-0 font-semibold ${
+                              credit > 0 ? "text-emerald-400" : "text-rose-300"
+                            }`}
+                          >
+                            {credit > 0 ? `+${money(credit)}` : `-${money(debit)}`}
+                          </span>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </div>
+            </>
+          ) : (
+            <div className="rounded-2xl border border-white/10 bg-[#142B4D]/40 p-10 text-center">
+              <p className="text-sm text-slate-300">
+                Upload a bank statement to generate your monthly Income vs. Expenses and Category charts.
+              </p>
             </div>
           )}
         </section>
@@ -800,89 +773,99 @@ function Dashboard({ accountId, onNavigate }) {
           <SectionHeading
             eyebrow="AI investigation center"
             title="Unusual Activity"
-            description="Findings generated by the ORGIN Expense Investigation Agent with supporting historical evidence."
+            description="Unusual transactions detected from your uploaded bank statements. Click 'Run Live AI Investigation' for deep Gemini root-cause reasoning."
           />
 
-          <div className="grid gap-4 lg:grid-cols-3">
-            {investigations.map((item, index) => (
-              <motion.button
-                key={item.id || item.title}
-                onClick={() =>
-                  setSelectedInvestigation(
-                    selectedInvestigation === index ? null : index
-                  )
-                }
-                whileHover={{ y: -5 }}
-                className={`rounded-2xl border p-5 text-left transition ${
-                  selectedInvestigation === index
-                    ? "border-sky-400 bg-blue-500/10"
-                    : "border-white/10 bg-[#142B4D]/50 hover:border-sky-400/50"
-                }`}
-              >
-                <div className="flex items-center justify-between">
-                  <span className="rounded-full bg-rose-500/10 px-3 py-1 text-xs text-rose-300">
-                    {item.severity} confidence
-                  </span>
-                  <span className="text-sky-400">↗</span>
-                </div>
-                <h3 className="mt-5 text-lg font-semibold">{item.title}</h3>
-                <p className="mt-2 text-sm leading-6 text-slate-400">
-                  {item.description}
-                </p>
-                <div className="mt-6 flex items-end justify-between">
-                  <div>
-                    <p className="text-xs text-slate-500">Amount</p>
-                    <p className="mt-1 text-xl font-bold">{money(item.amount)}</p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-xs text-slate-500">Category</p>
-                    <p className="mt-1 font-semibold text-sky-300">
-                      {item.category}
+          {investigations.length > 0 ? (
+            <>
+              <div className="grid gap-4 lg:grid-cols-3">
+                {investigations.map((item, index) => (
+                  <motion.button
+                    key={item.id || item.title}
+                    onClick={() =>
+                      setSelectedInvestigation(
+                        selectedInvestigation === index ? null : index
+                      )
+                    }
+                    whileHover={{ y: -5 }}
+                    className={`rounded-2xl border p-5 text-left transition ${
+                      selectedInvestigation === index
+                        ? "border-sky-400 bg-blue-500/10"
+                        : "border-white/10 bg-[#142B4D]/50 hover:border-sky-400/50"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="rounded-full bg-rose-500/10 px-3 py-1 text-xs text-rose-300">
+                        {item.severity} confidence
+                      </span>
+                      <span className="text-sky-400">↗</span>
+                    </div>
+                    <h3 className="mt-5 text-lg font-semibold">{item.title}</h3>
+                    <p className="mt-2 text-sm leading-6 text-slate-400">
+                      {item.description}
                     </p>
-                  </div>
-                </div>
-                <p className="mt-5 text-xs text-sky-300">
-                  {selectedInvestigation === index
-                    ? "Hide details ↑"
-                    : "View investigation details →"}
-                </p>
-              </motion.button>
-            ))}
-          </div>
+                    <div className="mt-6 flex items-end justify-between">
+                      <div>
+                        <p className="text-xs text-slate-500">Amount</p>
+                        <p className="mt-1 text-xl font-bold">{money(item.amount)}</p>
+                      </div>
+                      <div className="text-right">
+                        <p className="text-xs text-slate-500">Category</p>
+                        <p className="mt-1 font-semibold text-sky-300">
+                          {item.category}
+                        </p>
+                      </div>
+                    </div>
+                    <p className="mt-5 text-xs text-sky-300">
+                      {selectedInvestigation === index
+                        ? "Hide details ↑"
+                        : "View investigation details →"}
+                    </p>
+                  </motion.button>
+                ))}
+              </div>
 
-          {selectedInvestigation !== null && investigations[selectedInvestigation] && (
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="mt-5 rounded-2xl border border-sky-400/20 bg-[#142B4D]/70 p-6"
-            >
-              <h3 className="text-lg font-semibold text-sky-300">
-                Investigation details
-              </h3>
-              <p className="mt-3 text-sm text-slate-300">
-                {investigations[selectedInvestigation].description}
-              </p>
-
-              {investigations[selectedInvestigation].evidence?.length > 0 && (
-                <div className="mt-4">
-                  <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                    Supporting Evidence
+              {selectedInvestigation !== null && investigations[selectedInvestigation] && (
+                <motion.div
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  className="mt-5 rounded-2xl border border-sky-400/20 bg-[#142B4D]/70 p-6"
+                >
+                  <h3 className="text-lg font-semibold text-sky-300">
+                    Investigation details
+                  </h3>
+                  <p className="mt-3 text-sm text-slate-300">
+                    {investigations[selectedInvestigation].description}
                   </p>
-                  <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-300">
-                    {investigations[selectedInvestigation].evidence.map((ev, i) => (
-                      <li key={i}>{ev}</li>
-                    ))}
-                  </ul>
-                </div>
-              )}
 
-              {investigations[selectedInvestigation].action && (
-                <div className="mt-4 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-4 text-sm text-emerald-200">
-                  <span className="font-semibold">Recommended action: </span>
-                  {investigations[selectedInvestigation].action}
-                </div>
+                  {investigations[selectedInvestigation].evidence?.length > 0 && (
+                    <div className="mt-4">
+                      <p className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                        Supporting Evidence
+                      </p>
+                      <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-slate-300">
+                        {investigations[selectedInvestigation].evidence.map((ev, i) => (
+                          <li key={i}>{ev}</li>
+                        ))}
+                      </ul>
+                    </div>
+                  )}
+
+                  {investigations[selectedInvestigation].action && (
+                    <div className="mt-4 rounded-xl border border-emerald-400/20 bg-emerald-500/10 p-4 text-sm text-emerald-200">
+                      <span className="font-semibold">Recommended action: </span>
+                      {investigations[selectedInvestigation].action}
+                    </div>
+                  )}
+                </motion.div>
               )}
-            </motion.div>
+            </>
+          ) : (
+            <div className="rounded-2xl border border-white/10 bg-[#142B4D]/40 p-10 text-center">
+              <p className="text-sm text-slate-300">
+                No unusual activity yet — upload a bank statement to automatically detect spending spikes.
+              </p>
+            </div>
           )}
         </section>
 
@@ -891,7 +874,7 @@ function Dashboard({ accountId, onNavigate }) {
           <SectionHeading
             eyebrow="Budget intelligence"
             title="Your Budget Tracker"
-            description="Compare category spending against limits and review budget overrun alerts from the Planning Agent."
+            description="Compare category spending from your uploaded statements against your configured limits."
           />
 
           {agentData?.financial_plan?.budget_overrun_warnings?.length > 0 && (
@@ -965,7 +948,7 @@ function Dashboard({ accountId, onNavigate }) {
           <SectionHeading
             eyebrow="Smart financial insights"
             title="AI Recommendations & Monitoring"
-            description="Simulated saving strategies and adaptive monitoring guidance from the ORGIN Agentic Engine."
+            description="Saving strategies calculated from your uploaded statements and refined by the ORGIN Agentic Engine."
           />
 
           {agentData?.monitoring_report && (
@@ -990,43 +973,53 @@ function Dashboard({ accountId, onNavigate }) {
             </div>
           )}
 
-          <div className="space-y-4">
-            {displayedRecommendations.map((item, index) => (
-              <motion.div
-                key={`${item.number}-${item.title}`}
-                initial={{ opacity: 0, x: -15 }}
-                whileInView={{ opacity: 1, x: 0 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.4, delay: index * 0.1 }}
-                className="flex flex-col gap-5 rounded-2xl border border-white/10 bg-[#142B4D]/50 p-6 sm:flex-row sm:items-center"
-              >
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 font-bold text-sky-300">
-                  {item.number}
-                </div>
-                <div className="flex-1">
-                  <h3 className="font-semibold">{item.title}</h3>
-                  <p className="mt-2 text-sm leading-6 text-slate-400">
-                    {item.description}
-                  </p>
-                </div>
-                <p className="whitespace-nowrap text-sm font-semibold text-emerald-300">
-                  {item.impact}
-                </p>
-              </motion.div>
-            ))}
-          </div>
+          {recommendations.length > 0 ? (
+            <>
+              <div className="space-y-4">
+                {displayedRecommendations.map((item, index) => (
+                  <motion.div
+                    key={`${item.number}-${item.title}`}
+                    initial={{ opacity: 0, x: -15 }}
+                    whileInView={{ opacity: 1, x: 0 }}
+                    viewport={{ once: true }}
+                    transition={{ duration: 0.4, delay: index * 0.1 }}
+                    className="flex flex-col gap-5 rounded-2xl border border-white/10 bg-[#142B4D]/50 p-6 sm:flex-row sm:items-center"
+                  >
+                    <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-blue-500/15 font-bold text-sky-300">
+                      {item.number}
+                    </div>
+                    <div className="flex-1">
+                      <h3 className="font-semibold">{item.title}</h3>
+                      <p className="mt-2 text-sm leading-6 text-slate-400">
+                        {item.description}
+                      </p>
+                    </div>
+                    <p className="whitespace-nowrap text-sm font-semibold text-emerald-300">
+                      {item.impact}
+                    </p>
+                  </motion.div>
+                ))}
+              </div>
 
-          {recommendations.length > 2 && (
-            <button
-              onClick={() =>
-                setShowAllRecommendations(!showAllRecommendations)
-              }
-              className="mt-6 rounded-xl border border-sky-400/30 px-5 py-3 text-sm font-semibold text-sky-300 transition hover:bg-sky-400/10"
-            >
-              {showAllRecommendations
-                ? "Show less ↑"
-                : "View all recommendations →"}
-            </button>
+              {recommendations.length > 2 && (
+                <button
+                  onClick={() =>
+                    setShowAllRecommendations(!showAllRecommendations)
+                  }
+                  className="mt-6 rounded-xl border border-sky-400/30 px-5 py-3 text-sm font-semibold text-sky-300 transition hover:bg-sky-400/10"
+                >
+                  {showAllRecommendations
+                    ? "Show less ↑"
+                    : "View all recommendations →"}
+                </button>
+              )}
+            </>
+          ) : (
+            <div className="rounded-2xl border border-white/10 bg-[#142B4D]/40 p-10 text-center">
+              <p className="text-sm text-slate-300">
+                Upload a bank statement to generate personalized saving recommendations.
+              </p>
+            </div>
           )}
         </section>
 

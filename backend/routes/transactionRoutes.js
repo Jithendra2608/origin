@@ -13,6 +13,7 @@ const normalizeTransactions = require("../services/normalizeTransactions");
 const validateTransactions = require("../services/validateTransactions");
 const deduplicateTransactions = require("../services/deduplicateTransactions");
 const saveTransactions = require("../services/saveTransactions");
+const logAudit = require("../services/auditLogger");
 
 const router = express.Router();
 
@@ -104,6 +105,24 @@ router.post("/upload", upload.single("statement"), async (req, res) => {
             accountId,
             deduplication.uniqueTransactions
         );
+
+        const accountRecord = await prisma.account.findUnique({
+            where: { id: accountId },
+            select: { userId: true }
+        });
+        if (accountRecord?.userId) {
+            await logAudit({
+                userId: accountRecord.userId,
+                action: "UPLOAD_STATEMENT",
+                entityType: "Account",
+                entityId: accountId,
+                metadata: {
+                    fileName: req.file.originalname,
+                    totalRows: transactions.length,
+                    newlySaved: insertedCount.inserted
+                }
+            });
+        }
 
         // 6. Return import summary
         return res.status(200).json({
@@ -716,129 +735,6 @@ router.put("/:accountId/:transactionId", async (req, res) => {
 
         return res.status(500).json({
             message: "Failed to update transaction"
-        });
-    }
-});
-
-// DELETE A TRANSACTION
-router.delete("/:accountId/:transactionId", async (req, res) => {
-    try {
-        const { accountId, transactionId } = req.params;
-
-        // 1. Check whether transaction exists in this account
-        const existing = await prisma.transaction.findFirst({
-            where: {
-                id: transactionId,
-                accountId
-            }
-        });
-
-        if (!existing) {
-            return res.status(404).json({
-                message: "Transaction not found"
-            });
-        }
-
-        // 2. Delete transaction
-        await prisma.transaction.delete({
-            where: {
-                id: transactionId
-            }
-        });
-
-        // 3. Send response
-        return res.status(200).json({
-            message: "Transaction deleted successfully",
-            deletedTransactionId: transactionId
-        });
-
-    } catch (error) {
-        console.error("Delete transaction error:", error);
-
-        return res.status(500).json({
-            message: "Failed to delete transaction"
-        });
-    }
-});
-
-// DELETE A TRANSACTION
-router.delete("/:accountId/:transactionId", async (req, res) => {
-    try {
-        const { accountId, transactionId } = req.params;
-
-        // 1. Check whether transaction exists in this account
-        const existing = await prisma.transaction.findFirst({
-            where: {
-                id: transactionId,
-                accountId
-            }
-        });
-
-        if (!existing) {
-            return res.status(404).json({
-                message: "Transaction not found"
-            });
-        }
-
-        // 2. Delete transaction
-        await prisma.transaction.delete({
-            where: {
-                id: transactionId
-            }
-        });
-
-        // 3. Send response
-        return res.status(200).json({
-            message: "Transaction deleted successfully",
-            deletedTransactionId: transactionId
-        });
-
-    } catch (error) {
-        console.error("Delete transaction error:", error);
-
-        return res.status(500).json({
-            message: "Failed to delete transaction"
-        });
-    }
-});
-
-// DELETE A TRANSACTION
-router.delete("/:accountId/:transactionId", async (req, res) => {
-    try {
-        const { accountId, transactionId } = req.params;
-
-        // 1. Check whether transaction exists in this account
-        const existing = await prisma.transaction.findFirst({
-            where: {
-                id: transactionId,
-                accountId
-            }
-        });
-
-        if (!existing) {
-            return res.status(404).json({
-                message: "Transaction not found"
-            });
-        }
-
-        // 2. Delete transaction
-        await prisma.transaction.delete({
-            where: {
-                id: transactionId
-            }
-        });
-
-        // 3. Send response
-        return res.status(200).json({
-            message: "Transaction deleted successfully",
-            deletedTransactionId: transactionId
-        });
-
-    } catch (error) {
-        console.error("Delete transaction error:", error);
-
-        return res.status(500).json({
-            message: "Failed to delete transaction"
         });
     }
 });

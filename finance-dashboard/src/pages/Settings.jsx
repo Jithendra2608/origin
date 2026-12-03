@@ -7,9 +7,15 @@ import {
   saveUserSettings,
 } from "../services/api.js";
 
-function Settings({ accountId, onAccountIdChange, onSettingsChange }) {
+function Settings({
+  authUser,
+  accountId,
+  accounts = [],
+  onAccountIdChange,
+  onSettingsChange,
+  onSignOut,
+}) {
   const [settings, setSettings] = useState(() => getUserSettings());
-  const [draftAccountId, setDraftAccountId] = useState(accountId || "");
   const [savedMessage, setSavedMessage] = useState("");
   const [healthStatus, setHealthStatus] = useState(null);
   const [checkingHealth, setCheckingHealth] = useState(false);
@@ -17,16 +23,15 @@ function Settings({ accountId, onAccountIdChange, onSettingsChange }) {
   const handleSave = (event) => {
     event.preventDefault();
     saveUserSettings(settings);
-    onAccountIdChange?.(draftAccountId);
     onSettingsChange?.(settings);
-    setSavedMessage("Settings and Account ID saved.");
+    setSavedMessage("Settings saved.");
   };
 
   const handleCheckServices = async () => {
     setCheckingHealth(true);
     let agentOk;
     let backendOk = false;
-    let backendDetail = "Set Account ID to test";
+    let backendDetail = "No active account selected";
 
     try {
       const res = await checkAgentHealth();
@@ -35,9 +40,9 @@ function Settings({ accountId, onAccountIdChange, onSettingsChange }) {
       agentOk = false;
     }
 
-    if (draftAccountId.trim()) {
+    if (accountId) {
       try {
-        const res = await fetchTransactionSummary(draftAccountId.trim());
+        const res = await fetchTransactionSummary(accountId);
         backendOk = Boolean(res?.account);
         backendDetail = res?.account?.bankName
           ? `Connected (${res.account.bankName})`
@@ -139,15 +144,25 @@ function Settings({ accountId, onAccountIdChange, onSettingsChange }) {
 
             <div>
               <label className="block text-xs font-semibold uppercase tracking-wider text-slate-400">
-                PostgreSQL Account ID (UUID)
+                Active Bank Account
               </label>
-              <input
-                type="text"
-                placeholder="e.g. 71a59444-5611-422a-9957-204b00a4ae3d"
-                value={draftAccountId}
-                onChange={(e) => setDraftAccountId(e.target.value)}
-                className="mt-2 w-full rounded-xl border border-white/10 bg-[#080F20] px-4 py-2.5 text-sm text-white placeholder-slate-500 outline-none focus:border-sky-400"
-              />
+              {accounts.length > 0 ? (
+                <select
+                  value={accountId}
+                  onChange={(e) => onAccountIdChange?.(e.target.value)}
+                  className="mt-2 w-full rounded-xl border border-white/10 bg-[#080F20] px-4 py-2.5 text-sm text-white outline-none focus:border-sky-400"
+                >
+                  {accounts.map((acc) => (
+                    <option key={acc.id} value={acc.id}>
+                      {acc.bankName} ({acc.accountType || acc.currency})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <p className="mt-2 rounded-xl border border-white/10 bg-[#080F20]/60 px-4 py-2.5 text-xs text-slate-400">
+                  No bank accounts created yet — add one from the top bar or Upload Statements.
+                </p>
+              )}
             </div>
           </div>
 
@@ -204,21 +219,35 @@ function Settings({ accountId, onAccountIdChange, onSettingsChange }) {
           )}
         </div>
 
-        {/* Local data reset */}
+        {/* Local data reset & Sign Out */}
         <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-white/10 bg-[#142B4D]/40 p-6">
           <div>
-            <h3 className="text-sm font-semibold">Reset Local Workspace Cache</h3>
+            <h3 className="text-sm font-semibold">Session & Local Cache</h3>
             <p className="mt-1 text-xs text-slate-400">
-              Clears custom budget overrides and saved investigation review statuses from this browser.
+              {authUser?.name
+                ? `Signed in as @${authUser.username || authUser.name}. `
+                : ""}
+              Reset cached limits/statuses or sign out to switch bank users.
             </p>
           </div>
-          <button
-            type="button"
-            onClick={handleClearLocalData}
-            className="rounded-xl border border-rose-400/25 bg-rose-500/10 px-4 py-2 text-xs font-semibold text-rose-300 transition hover:bg-rose-500/20"
-          >
-            Reset Local Cache
-          </button>
+          <div className="flex flex-wrap gap-3">
+            <button
+              type="button"
+              onClick={handleClearLocalData}
+              className="rounded-xl border border-amber-400/25 bg-amber-500/10 px-4 py-2 text-xs font-semibold text-amber-200 transition hover:bg-amber-500/20"
+            >
+              Reset Local Cache
+            </button>
+            {onSignOut && (
+              <button
+                type="button"
+                onClick={onSignOut}
+                className="rounded-xl border border-rose-400/30 bg-rose-600/20 px-5 py-2 text-xs font-semibold text-rose-200 transition hover:bg-rose-600/35"
+              >
+                Sign Out
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </main>

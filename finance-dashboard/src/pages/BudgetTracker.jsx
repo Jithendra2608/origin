@@ -1,25 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   buildCategoryDistribution,
-  fetchAgentDemo,
+  buildLocalInsightsFromTransactions,
+  fetchBudgets,
   fetchTransactions,
   getBudgetLimits,
   resetBudgetLimits,
+  resetBudgetsDb,
+  saveBudgetDb,
   saveBudgetLimits,
 } from "../services/api.js";
 
 const money = (v) => `₹${Number(v || 0).toLocaleString("en-IN")}`;
 
-const fallbackSpendByCategory = {
-  Food: 12000,
-  Shopping: 10000,
-  Subscriptions: 1499,
-  Transportation: 6500,
-  Entertainment: 6000,
-  Utilities: 4500,
-};
-
-function BudgetTracker({ accountId }) {
+function BudgetTracker({ authUser, accountId }) {
   const [limits, setLimits] = useState(() => getBudgetLimits());
   const [transactions, setTransactions] = useState([]);
   const [agentWarnings, setAgentWarnings] = useState([]);
@@ -32,40 +26,55 @@ function BudgetTracker({ accountId }) {
   const [savedNotice, setSavedNotice] = useState("");
 
   const loadData = useCallback(async () => {
-    try {
-      const demo = await fetchAgentDemo();
-      setAgentWarnings(demo?.financial_plan?.budget_overrun_warnings || []);
-    } catch {
-      setAgentWarnings([]);
+    if (authUser?.id) {
+      try {
+        const bRes = await fetchBudgets(authUser.id);
+        if (bRes?.limits && Object.keys(bRes.limits).length > 0) {
+          setLimits(bRes.limits);
+          saveBudgetLimits(bRes.limits);
+        }
+      } catch {
+        // Fallback to localStorage limits if backend offline
+      }
     }
 
     if (!accountId) {
       setTransactions([]);
+      setAgentWarnings([]);
       setIsLive(false);
       return;
     }
 
     try {
       const res = await fetchTransactions(accountId);
-      setTransactions(res?.transactions || []);
+      const txList = res?.transactions || [];
+      setTransactions(txList);
       setIsLive(true);
+
+      if (txList.length > 0) {
+        const insights = buildLocalInsightsFromTransactions(accountId, txList);
+        setAgentWarnings(insights?.financial_plan?.budget_overrun_warnings || []);
+      } else {
+        setAgentWarnings([]);
+      }
     } catch {
       setTransactions([]);
+      setAgentWarnings([]);
       setIsLive(false);
     }
-  }, [accountId]);
+  }, [accountId, authUser?.id]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
 
   const spendMap = useMemo(() => {
-    if (isLive && transactions.length > 0) {
+    if (transactions.length > 0) {
       const dist = buildCategoryDistribution(transactions);
       return Object.fromEntries(dist.map((d) => [d.name, d.value]));
     }
-    return fallbackSpendByCategory;
-  }, [isLive, transactions]);
+    return {};
+  }, [transactions]);
 
   const budgetRows = useMemo(() => {
     return Object.entries(limits).map(([name, limit]) => {
@@ -78,17 +87,24 @@ function BudgetTracker({ accountId }) {
   const totalLimit = budgetRows.reduce((s, r) => s + r.limit, 0);
   const totalSpent = budgetRows.reduce((s, r) => s + r.spent, 0);
 
-  const handleSaveLimit = (category) => {
+  const handleSaveLimit = async (category) => {
     const val = Number(draftLimit);
     if (!Number.isFinite(val) || val <= 0) return;
     const next = { ...limits, [category]: Math.round(val) };
     setLimits(next);
     saveBudgetLimits(next);
     setEditingCategory(null);
+    if (authUser?.id) {
+      try {
+        await saveBudgetDb(authUser.id, category, Math.round(val));
+      } catch {
+        // Ignore if offline
+      }
+    }
     setSavedNotice(`Updated ${category} monthly limit to ${money(val)}.`);
   };
 
-  const handleAddCategory = (event) => {
+  const handleAddCategory = async (event) => {
     event.preventDefault();
     const name = newCategoryName.trim();
     const val = Number(newCategoryLimit);
@@ -98,11 +114,29 @@ function BudgetTracker({ accountId }) {
     saveBudgetLimits(next);
     setNewCategoryName("");
     setNewCategoryLimit("");
+    if (authUser?.id) {
+      try {
+        await saveBudgetDb(authUser.id, name, Math.round(val));
+      } catch {
+        // Ignore if offline
+      }
+    }
     setSavedNotice(`Added budget category "${name}" (${money(val)}).`);
   };
 
-  const handleReset = () => {
-    const defaults = resetBudgetLimits();
+  const handleReset = async () => {
+    let defaults = resetBudgetLimits();
+    if (authUser?.id) {
+      try {
+        const res = await resetBudgetsDb(authUser.id);
+        if (res?.limits) {
+          defaults = res.limits;
+          saveBudgetLimits(defaults);
+        }
+      } catch {
+        // Ignore if offline
+      }
+    }
     setLimits(defaults);
     setSavedNotice("Reset all budget limits to defaults.");
   };
@@ -117,7 +151,7 @@ function BudgetTracker({ accountId }) {
             </p>
             <h1 className="mt-3 text-3xl font-bold">Budget Tracker</h1>
             <p className="mt-2 max-w-2xl text-sm text-slate-400">
-              Customize monthly spending limits per category. Changes sync automatically with your Dashboard and AI Agent runs.
+              Customize monthly spending limits per category. Spending is calculated directly from the active account&apos;s uploaded statements.
             </p>
           </div>
           <button
@@ -142,7 +176,7 @@ function BudgetTracker({ accountId }) {
                 key={i}
                 className="rounded-xl border border-rose-400/25 bg-rose-500/10 px-4 py-3 text-xs text-rose-200"
               >
-                ⚠ Agent Warning: {w}
+                ⚠ Budget Alert: {w}
               </div>
             ))}
           </div>
@@ -153,7 +187,11 @@ function BudgetTracker({ accountId }) {
           <div className="flex flex-wrap items-center justify-between gap-4">
             <div>
               <p className="text-xs text-slate-400">
-                Total Monthly Budget Utilization ({isLive ? "Live Account" : "Sample Data"})
+                Total Monthly Budget Utilization (
+                {isLive
+                  ? `${transactions.length} transactions in active account`
+                  : "No statements uploaded"}
+                )
               </p>
               <h2 className="mt-2 text-3xl font-bold">
                 {money(totalSpent)}{" "}
