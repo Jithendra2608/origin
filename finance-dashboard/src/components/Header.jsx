@@ -2,9 +2,18 @@ import { useEffect, useState } from "react";
 import { BellIcon, SearchIcon } from "./Icons.jsx";
 import { fetchAgentDemo, getUserSettings } from "../services/api.js";
 
-function Header({ activePage, accountId, onAccountIdChange, onNavigate }) {
+function Header({
+  activePage,
+  accountId,
+  accounts = [],
+  onAccountIdChange,
+  onCreateAccount,
+  onNavigate,
+}) {
   const [draftAccountId, setDraftAccountId] = useState(accountId || "");
   const [isEditingAccount, setIsEditingAccount] = useState(false);
+  const [newBankName, setNewBankName] = useState("");
+  const [isCreating, setIsCreating] = useState(false);
 
   const [showNotifications, setShowNotifications] = useState(false);
   const [showProfileMenu, setShowProfileMenu] = useState(false);
@@ -85,6 +94,21 @@ function Header({ activePage, accountId, onAccountIdChange, onNavigate }) {
     setIsEditingAccount(false);
   };
 
+  const handleQuickCreate = async (event) => {
+    event.preventDefault();
+    if (!newBankName.trim() || !onCreateAccount || isCreating) return;
+    setIsCreating(true);
+    try {
+      await onCreateAccount({ bankName: newBankName.trim() });
+      setNewBankName("");
+      setIsEditingAccount(false);
+    } catch {
+      // Handled by caller/banner if offline
+    } finally {
+      setIsCreating(false);
+    }
+  };
+
   return (
     <header className="relative z-30 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 bg-[#0B1930] px-6 py-5 sm:px-8">
       <div>
@@ -98,48 +122,85 @@ function Header({ activePage, accountId, onAccountIdChange, onNavigate }) {
 
       <div className="relative flex flex-wrap items-center gap-3">
         {isEditingAccount ? (
-          <form onSubmit={saveAccountId} className="flex items-center gap-2">
-            <input
-              type="text"
-              value={draftAccountId}
-              onChange={(event) => setDraftAccountId(event.target.value)}
-              placeholder="Paste account UUID..."
-              className="w-56 rounded-xl border border-sky-400/40 bg-[#080F20] px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-sky-400"
-            />
-            <button
-              type="submit"
-              className="rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
-            >
-              Save
-            </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {onCreateAccount && (
+              <form onSubmit={handleQuickCreate} className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  value={newBankName}
+                  onChange={(e) => setNewBankName(e.target.value)}
+                  placeholder="New bank name (e.g. HDFC)"
+                  className="w-44 rounded-xl border border-emerald-400/40 bg-[#080F20] px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-emerald-400"
+                />
+                <button
+                  type="submit"
+                  disabled={isCreating}
+                  className="rounded-xl bg-emerald-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-emerald-500 disabled:opacity-50"
+                >
+                  {isCreating ? "..." : "+ Create"}
+                </button>
+              </form>
+            )}
+            <form onSubmit={saveAccountId} className="flex items-center gap-1.5">
+              <input
+                type="text"
+                value={draftAccountId}
+                onChange={(event) => setDraftAccountId(event.target.value)}
+                placeholder="Or paste account UUID..."
+                className="w-44 rounded-xl border border-sky-400/40 bg-[#080F20] px-3 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-sky-400"
+              />
+              <button
+                type="submit"
+                className="rounded-xl bg-blue-600 px-3 py-2 text-xs font-semibold text-white transition hover:bg-blue-500"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setDraftAccountId(accountId || "");
+                  setIsEditingAccount(false);
+                }}
+                className="rounded-xl border border-white/10 px-3 py-2 text-xs text-slate-300 transition hover:bg-white/5"
+              >
+                Cancel
+              </button>
+            </form>
+          </div>
+        ) : (
+          <div className="hidden items-center gap-2 md:flex">
+            {accounts.length > 0 && (
+              <select
+                value={accountId}
+                onChange={(e) => onAccountIdChange?.(e.target.value)}
+                className="rounded-xl border border-white/10 bg-[#080F20] px-3 py-2 text-xs text-slate-200 outline-none focus:border-sky-400"
+              >
+                {accounts.map((acc) => (
+                  <option key={acc.id} value={acc.id}>
+                    {acc.bankName} ({acc.accountType || acc.currency})
+                  </option>
+                ))}
+              </select>
+            )}
             <button
               type="button"
               onClick={() => {
                 setDraftAccountId(accountId || "");
-                setIsEditingAccount(false);
+                setIsEditingAccount(true);
               }}
-              className="rounded-xl border border-white/10 px-3 py-2 text-xs text-slate-300 transition hover:bg-white/5"
+              className="flex items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-left transition hover:border-sky-400/40"
+              title="Create a new account or paste an Account ID UUID"
             >
-              Cancel
+              <SearchIcon className="h-4 w-4 text-sky-400" />
+              <span className="text-xs text-slate-300">
+                {accounts.length > 0
+                  ? "+ Account"
+                  : accountId
+                    ? `Account: ${accountId.slice(0, 8)}...`
+                    : "Set / Create Account"}
+              </span>
             </button>
-          </form>
-        ) : (
-          <button
-            type="button"
-            onClick={() => {
-              setDraftAccountId(accountId || "");
-              setIsEditingAccount(true);
-            }}
-            className="hidden items-center gap-2 rounded-xl border border-white/10 bg-white/5 px-3 py-2 text-left transition hover:border-sky-400/40 md:flex"
-            title="Click to set or change your PostgreSQL Account ID"
-          >
-            <SearchIcon className="h-4 w-4 text-sky-400" />
-            <span className="text-xs text-slate-300">
-              {accountId
-                ? `Account: ${accountId.slice(0, 8)}...`
-                : "Set Account ID"}
-            </span>
-          </button>
+          </div>
         )}
 
         {/* Notifications Bell */}

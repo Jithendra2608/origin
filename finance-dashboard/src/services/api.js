@@ -19,7 +19,21 @@ async function parseJsonResponse(response) {
   return data;
 }
 
-// ---------------- Backend Transaction APIs (Port 3000) ----------------
+// ---------------- Backend Account & Transaction APIs (Port 3000) ----------------
+
+export async function fetchAccounts() {
+  const response = await fetch(`${BACKEND_BASE}/api/accounts`);
+  return parseJsonResponse(response);
+}
+
+export async function createAccount(payload) {
+  const response = await fetch(`${BACKEND_BASE}/api/accounts`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return parseJsonResponse(response);
+}
 
 export async function uploadStatement(accountId, file) {
   const formData = new FormData();
